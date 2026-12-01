@@ -17,6 +17,7 @@ export interface CalibratedRig {
   missing: string[];
   segmentLengths: Record<string, number>;
   armAxes: Record<string, Record<string, number[]>>;
+  limbAxes: Record<string, { restDirection: number[]; restAngle: number; axis: "x" | "y" | "z"; response: number; sign: number }>;
 }
 
 /**
@@ -153,6 +154,55 @@ export function calibrateVRMRig(vrm: any): CalibratedRig {
       palmForwardRollEulerX: [Number((palmForwardRoll * Math.sign(forearmAxis.x || 1)).toFixed(4))],
     };
   }
+  // Empirically probe each normalized joint's local Euler axes. We perturb
+  // one axis at a time, measure the child-bone direction in world XY, then
+  // restore the exact imported rest rotation. This avoids assuming a T-pose
+  // or guessing whether a rig bends on X, Y or Z.
+  const limbAxes: CalibratedRig["limbAxes"] = {};
+  const limbPairs: Array<[string, string]> = [
+    ["leftUpperArm", "leftLowerArm"], ["rightUpperArm", "rightLowerArm"],
+    ["leftLowerArm", "leftHand"], ["rightLowerArm", "rightHand"],
+    ["leftUpperLeg", "leftLowerLeg"], ["rightUpperLeg", "rightLowerLeg"],
+    ["leftLowerLeg", "leftFoot"], ["rightLowerLeg", "rightFoot"],
+  ];
+  const wrapRadians = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
+  for (const [jointName, childName] of limbPairs) {
+    const joint = bones.get(jointName);
+    const child = bones.get(childName);
+    const base = baseRotations.get(jointName);
+    if (!joint || !child || !base) continue;
+    vrm.scene.updateMatrixWorld(true);
+    const origin = joint.getWorldPosition(new THREE.Vector3());
+    const childPosition = child.getWorldPosition(new THREE.Vector3());
+    const restVector = childPosition.sub(origin);
+    if (restVector.lengthSq() < 1e-8) continue;
+    const restAngle = Math.atan2(restVector.y, restVector.x);
+    let bestAxis: "x" | "y" | "z" = "z";
+    let bestResponse = 0;
+    for (const axis of ["x", "y", "z"] as const) {
+      joint.rotation.set(base.x, base.y, base.z, base.order);
+      joint.rotation[axis] += 0.08;
+      vrm.scene.updateMatrixWorld(true);
+      const movedOrigin = joint.getWorldPosition(new THREE.Vector3());
+      const movedChild = child.getWorldPosition(new THREE.Vector3());
+      const movedAngle = Math.atan2(movedChild.y - movedOrigin.y, movedChild.x - movedOrigin.x);
+      const response = wrapRadians(movedAngle - restAngle) / 0.08;
+      if (Math.abs(response) > Math.abs(bestResponse)) {
+        bestResponse = response;
+        bestAxis = axis;
+      }
+    }
+    joint.rotation.set(base.x, base.y, base.z, base.order);
+    vrm.scene.updateMatrixWorld(true);
+    limbAxes[jointName] = {
+      restDirection: restVector.normalize().toArray().map((n) => Number(n.toFixed(4))),
+      restAngle: Number(restAngle.toFixed(4)),
+      axis: bestAxis,
+      response: Number(bestResponse.toFixed(4)),
+      sign: Math.sign(bestResponse),
+    };
+  }
+
   const segmentLengths: Record<string, number> = {};
   for (const [from, to] of SEGMENTS) {
     const a = bones.get(from);
@@ -168,7 +218,7 @@ export function calibrateVRMRig(vrm: any): CalibratedRig {
     }
   }
 
-  return { bones, baseRotations, available, missing, segmentLengths, armAxes };
+  return { bones, baseRotations, available, missing, segmentLengths, armAxes, limbAxes };
 }
 
 export function constrainJointOffset(name: string, offset: JointOffset): JointOffset {
