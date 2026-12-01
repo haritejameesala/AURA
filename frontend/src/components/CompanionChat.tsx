@@ -194,7 +194,12 @@ export default function CompanionChat({
       // Kokoro is configured for English. Use an installed matching system voice
       // for other languages instead of sending unsupported text to the English pipeline.
       browserSpeak(text, delivery, speechLanguage);
-      if (reaction?.placement === "after") {
+      if (reaction?.placement === "during") {
+        const timer = window.setTimeout(() => {
+          void playVocalization(reaction.kind, reaction.intensity, speechLanguage);
+        }, 650);
+        visemeTimersRef.current.push(timer);
+      } else if (reaction?.placement === "after") {
         window.setTimeout(() => { void playVocalization(reaction.kind, reaction.intensity, speechLanguage); }, 250);
       }
       return;
