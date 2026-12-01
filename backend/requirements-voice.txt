@@ -1,0 +1,4 @@
+# Optional neural speech stack for AURA (install separately from base API requirements)
+kokoro>=0.9.4
+soundfile>=0.12.1
+numpy>=1.26.0
