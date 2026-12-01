@@ -15,6 +15,12 @@ import "./App.css";
 
 type VRMType = any;
 type EyeTarget = { x: number; y: number };
+type FacialExpression = "neutral" | "happy" | "angry" | "sad" | "surprised" | "relaxed";
+type ExpressionWeights = Record<FacialExpression, number>;
+const EXPRESSION_NAMES: FacialExpression[] = ["neutral", "happy", "angry", "sad", "surprised", "relaxed"];
+const EXPRESSION_BY_EMOTION: Record<CompanionEmotion, FacialExpression> = {
+  neutral: "neutral", happy: "happy", curious: "surprised", concerned: "sad", sad: "sad", excited: "happy",
+};
 
 const POSE_CONNECTIONS: [number, number][] = [
   [11,12],[11,13],[13,15],[12,14],[14,16],
@@ -517,7 +523,7 @@ function Studio({
       <planeGeometry args={[30, 30]} />
       <meshStandardMaterial color="#252a38" roughness={0.8} />
     </mesh>
-    <VRMAvatar vrmRef={vrmRef} engineRef={engineRef} eyeTarget={eyeTarget} behaviourRef={behaviourRef} orchestratorRef={orchestratorRef} onReady={onReady} />
+    <VRMAvatar vrmRef={vrmRef} engineRef={engineRef} eyeTarget={eyeTarget} expressionTarget={expressionTarget} behaviourRef={behaviourRef} orchestratorRef={orchestratorRef} onReady={onReady} />
     <OrbitControls enablePan={false} minDistance={3.2} maxDistance={9} target={[0, 0.65, 0]} />
   </>;
 }
@@ -525,7 +531,7 @@ function Studio({
 function App() {
   const vrmRef = useRef<VRMType>(null);
   const engineRef = useRef<MotionEngine | null>(null);
-  const eyeTarget = useRef<EyeTarget>({ x: 0, y: 0 });
+  const eyeTarget = useRef<EyeTarget>({ x: 0, y: 0 });\n  const expressionTarget = useRef<ExpressionWeights>({ neutral: 1, happy: 0, angry: 0, sad: 0, surprised: 0, relaxed: 0 });
   const behaviourRef = useRef<BehaviourEngine | null>(null);
   const orchestratorRef = useRef<BehaviourOrchestrator | null>(null);
   const [autonomousEnabled, setAutonomousEnabled] = useState(true);
@@ -556,16 +562,9 @@ function App() {
     behaviourRef.current?.setEnabled(autonomousEnabledRef.current);
     orchestratorRef.current?.setConversationState(conversationStateRef.current);
     orchestratorRef.current?.setEmotion(companionEmotionRef.current);
-    const expressionMap: Record<CompanionEmotion, string> = {
-      neutral: "neutral", happy: "happy", curious: "surprised",
-      concerned: "sad", sad: "sad", excited: "happy",
-    };
-    const manager = vrmRef.current?.expressionManager;
-    if (manager) {
-      ["neutral", "happy", "angry", "sad", "surprised", "relaxed"].forEach((name) => manager.setValue(name, 0));
-      manager.setValue(expressionMap[companionEmotionRef.current], 1);
-      setActiveExpression(expressionMap[companionEmotionRef.current]);
-    }
+    const expression = EXPRESSION_BY_EMOTION[companionEmotionRef.current];
+    EXPRESSION_NAMES.forEach((name) => { expressionTarget.current[name] = name === expression ? 1 : 0; });
+    setActiveExpression(expression);
   }, []);
   const handleMusicPose = useCallback((pose: ExternalPose | null) => engineRef.current?.setExternalPose(pose), []);
   const handleStatus = useCallback((value: string) => setCameraStatus(value), []);
@@ -593,20 +592,9 @@ function App() {
 
   useEffect(() => {
     orchestratorRef.current?.setEmotion(companionEmotion);
-    const expressionMap: Record<CompanionEmotion, string> = {
-      neutral: "neutral",
-      happy: "happy",
-      curious: "surprised",
-      concerned: "sad",
-      sad: "sad",
-      excited: "happy",
-    };
-    const manager = vrmRef.current?.expressionManager;
-    if (manager) {
-      ["neutral", "happy", "angry", "sad", "surprised", "relaxed"].forEach((name) => manager.setValue(name, 0));
-      manager.setValue(expressionMap[companionEmotion], 1);
-      setActiveExpression(expressionMap[companionEmotion]);
-    }
+    const expression = EXPRESSION_BY_EMOTION[companionEmotion];
+    EXPRESSION_NAMES.forEach((name) => { expressionTarget.current[name] = name === expression ? 1 : 0; });
+    setActiveExpression(expression);
   }, [companionEmotion]);
 
   useEffect(() => {
@@ -618,10 +606,8 @@ function App() {
   }, [cameraEnabled]);
 
   function setExpression(name: string) {
-    const manager = vrmRef.current?.expressionManager;
-    if (!manager) return;
-    ["neutral", "happy", "angry", "sad", "surprised", "relaxed"].forEach((expression) => manager.setValue(expression, 0));
-    manager.setValue(name, 1);
+    if (!EXPRESSION_NAMES.includes(name as FacialExpression)) return;
+    EXPRESSION_NAMES.forEach((expression) => { expressionTarget.current[expression] = expression === name ? 1 : 0; });
     setActiveExpression(name);
   }
   function setEyeDirection(direction: string) {
@@ -686,7 +672,7 @@ function App() {
 
       <section className="studio">
         <Canvas shadows camera={{ position: [0, 1.35, 6.5], fov: 42 }}>
-          <Studio vrmRef={vrmRef} engineRef={engineRef} eyeTarget={eyeTarget} behaviourRef={behaviourRef} orchestratorRef={orchestratorRef} onReady={handleReady} />
+          <Studio vrmRef={vrmRef} engineRef={engineRef} eyeTarget={eyeTarget} expressionTarget={expressionTarget} behaviourRef={behaviourRef} orchestratorRef={orchestratorRef} onReady={handleReady} />
         </Canvas>
 
         <div className="welcome">
