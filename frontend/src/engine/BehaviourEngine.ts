@@ -25,8 +25,11 @@ export class BehaviourEngine {
     "user",
   ];
   private scheduleIndex = 0;
+  private readonly onAttentionTarget: AttentionListener;
 
-  constructor(private readonly onAttentionTarget: AttentionListener = () => {}) {}
+  constructor(onAttentionTarget: AttentionListener = () => {}) {
+    this.onAttentionTarget = onAttentionTarget;
+  }
 
   setEnabled(enabled: boolean) {
     this.enabled = enabled;
