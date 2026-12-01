@@ -1,0 +1,123 @@
+import * as THREE from "three";
+
+export type RigBoneName =
+  | "hips" | "spine" | "chest" | "upperChest" | "neck" | "head"
+  | "leftShoulder" | "rightShoulder" | "leftUpperArm" | "rightUpperArm"
+  | "leftLowerArm" | "rightLowerArm" | "leftHand" | "rightHand"
+  | "leftUpperLeg" | "rightUpperLeg" | "leftLowerLeg" | "rightLowerLeg"
+  | "leftFoot" | "rightFoot" | "leftToes" | "rightToes";
+
+export type JointOffset = [number, number, number];
+export type JointLimit = { min: JointOffset; max: JointOffset };
+
+export interface CalibratedRig {
+  bones: Map<string, THREE.Object3D>;
+  baseRotations: Map<string, THREE.Euler>;
+  available: string[];
+  missing: string[];
+  segmentLengths: Record<string, number>;
+}
+
+/**
+ * Conservative local-Euler safety envelopes for normalized VRM humanoid bones.
+ * These are motion-system guardrails, not claims of medical/anatomical limits.
+ * Values are intentionally broad enough to preserve the existing authored clips.
+ */
+const JOINT_LIMITS: Partial<Record<RigBoneName, JointLimit>> = {
+  hips:       { min: [-0.45, -0.50, -0.30], max: [0.45, 0.50, 0.30] },
+  spine:      { min: [-0.35, -0.35, -0.25], max: [0.35, 0.35, 0.25] },
+  chest:      { min: [-0.40, -0.40, -0.30], max: [0.40, 0.40, 0.30] },
+  upperChest: { min: [-0.35, -0.35, -0.25], max: [0.35, 0.35, 0.25] },
+  neck:       { min: [-0.38, -0.48, -0.32], max: [0.38, 0.48, 0.32] },
+  head:       { min: [-0.48, -0.62, -0.40], max: [0.48, 0.62, 0.40] },
+  leftShoulder:  { min: [-0.45, -0.45, -0.55], max: [0.45, 0.45, 0.55] },
+  rightShoulder: { min: [-0.45, -0.45, -0.55], max: [0.45, 0.45, 0.55] },
+  leftUpperArm:  { min: [-1.25, -1.25, -2.15], max: [1.25, 1.25, 2.15] },
+  rightUpperArm: { min: [-1.25, -1.25, -2.15], max: [1.25, 1.25, 2.15] },
+  leftLowerArm:  { min: [-0.20, -0.65, -1.75], max: [2.35, 0.65, 1.75] },
+  rightLowerArm: { min: [-0.20, -0.65, -1.75], max: [2.35, 0.65, 1.75] },
+  leftHand:  { min: [-0.65, -0.65, -0.65], max: [0.65, 0.65, 0.65] },
+  rightHand: { min: [-0.65, -0.65, -0.65], max: [0.65, 0.65, 0.65] },
+  leftUpperLeg:  { min: [-0.85, -0.65, -0.55], max: [0.85, 0.65, 0.55] },
+  rightUpperLeg: { min: [-0.85, -0.65, -0.55], max: [0.85, 0.65, 0.55] },
+  leftLowerLeg:  { min: [-0.15, -0.35, -0.20], max: [2.35, 0.35, 0.20] },
+  rightLowerLeg: { min: [-0.15, -0.35, -0.20], max: [2.35, 0.35, 0.20] },
+  leftFoot:  { min: [-0.65, -0.40, -0.45], max: [0.65, 0.40, 0.45] },
+  rightFoot: { min: [-0.65, -0.40, -0.45], max: [0.65, 0.40, 0.45] },
+  leftToes:  { min: [-0.45, -0.30, -0.30], max: [0.45, 0.30, 0.30] },
+  rightToes: { min: [-0.45, -0.30, -0.30], max: [0.45, 0.30, 0.30] },
+};
+
+const BONE_NAMES: RigBoneName[] = [
+  "hips", "spine", "chest", "upperChest", "neck", "head",
+  "leftShoulder", "rightShoulder", "leftUpperArm", "rightUpperArm",
+  "leftLowerArm", "rightLowerArm", "leftHand", "rightHand",
+  "leftUpperLeg", "rightUpperLeg", "leftLowerLeg", "rightLowerLeg",
+  "leftFoot", "rightFoot", "leftToes", "rightToes",
+];
+
+const SEGMENTS: Array<[RigBoneName, RigBoneName]> = [
+  ["hips", "spine"], ["spine", "chest"], ["chest", "neck"], ["neck", "head"],
+  ["leftUpperArm", "leftLowerArm"], ["leftLowerArm", "leftHand"],
+  ["rightUpperArm", "rightLowerArm"], ["rightLowerArm", "rightHand"],
+  ["leftUpperLeg", "leftLowerLeg"], ["leftLowerLeg", "leftFoot"],
+  ["rightUpperLeg", "rightLowerLeg"], ["rightLowerLeg", "rightFoot"],
+];
+
+export function calibrateVRMRig(vrm: any): CalibratedRig {
+  const bones = new Map<string, THREE.Object3D>();
+  const baseRotations = new Map<string, THREE.Euler>();
+  const available: string[] = [];
+  const missing: string[] = [];
+
+  for (const name of BONE_NAMES) {
+    const node = vrm.humanoid.getNormalizedBoneNode(name);
+    if (!node) {
+      missing.push(name);
+      continue;
+    }
+    bones.set(name, node);
+    baseRotations.set(name, node.rotation.clone());
+    available.push(name);
+  }
+
+  vrm.scene.updateMatrixWorld(true);
+  const segmentLengths: Record<string, number> = {};
+  for (const [from, to] of SEGMENTS) {
+    const a = bones.get(from);
+    const b = bones.get(to);
+    if (!a || !b) continue;
+    const start = new THREE.Vector3();
+    const end = new THREE.Vector3();
+    a.getWorldPosition(start);
+    b.getWorldPosition(end);
+    const length = start.distanceTo(end);
+    if (Number.isFinite(length) && length > 0.0001) {
+      segmentLengths[`${from}To${to}`] = Number(length.toFixed(4));
+    }
+  }
+
+  return { bones, baseRotations, available, missing, segmentLengths };
+}
+
+export function constrainJointOffset(name: string, offset: JointOffset): JointOffset {
+  const limit = JOINT_LIMITS[name as RigBoneName];
+  if (!limit) return offset;
+  return [
+    THREE.MathUtils.clamp(offset[0], limit.min[0], limit.max[0]),
+    THREE.MathUtils.clamp(offset[1], limit.min[1], limit.max[1]),
+    THREE.MathUtils.clamp(offset[2], limit.min[2], limit.max[2]),
+  ];
+}
+
+/** Faster response for gaze/head, slower response for the body's centre of mass. */
+export function getJointResponse(name: string): number {
+  if (name === "head") return 13;
+  if (name === "neck") return 11;
+  if (name === "leftShoulder" || name === "rightShoulder") return 9;
+  if (name === "chest" || name === "upperChest" || name === "spine") return 7;
+  if (name === "hips") return 6;
+  if (name.includes("UpperArm") || name.includes("LowerArm") || name.includes("Hand")) return 10;
+  if (name.includes("UpperLeg") || name.includes("LowerLeg") || name.includes("Foot")) return 8;
+  return 10;
+}
