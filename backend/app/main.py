@@ -26,6 +26,8 @@ def classify_avatar_action(text: str) -> str | None:
     value = text.lower().strip()
     if re.search(r"(?<![a-z])(stop|freeze|cancel)(?![a-z]).*(dance|move|animation|gesture)", value) or re.search(r"(?<![a-z])(stop dancing|stop moving|stop animation)(?![a-z])", value):
         return "stop"
+    if re.search(r"(?<![a-z])(jump|jumping|hop)(?![a-z])", value):
+        return "jump"
     if re.search(r"(?<![a-z])(dance|dancing|groove|boogie)(?![a-z])", value):
         return "dance"
     if re.search(r"(?<![a-z])(wave|say hi|greet me)(?![a-z])", value):
