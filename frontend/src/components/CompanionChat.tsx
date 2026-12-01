@@ -7,6 +7,7 @@ type Message = { role: "user" | "assistant"; content: string };
 type Reply = {
   reply: string;
   model: string;
+  language?: string;
   plan: {
     emotion: Emotion;
     expression: Expression;
@@ -48,6 +49,9 @@ export default function CompanionChat({
   const [status, setStatus] = useState("Checking local AI…");
   const [error, setError] = useState("");
   const [memoryCount, setMemoryCount] = useState(0);
+  const [language, setLanguage] = useState(() => {
+    try { return localStorage.getItem("aura.language.v1") || "auto"; } catch { return "auto"; }
+  });
   const scrollRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<any>(null);
   const messagesRef = useRef(messages);
@@ -94,6 +98,10 @@ export default function CompanionChat({
   }, []);
 
   useEffect(() => {
+    try { localStorage.setItem("aura.language.v1", language); } catch { /* storage may be disabled */ }
+  }, [language]);
+
+  useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     try { localStorage.setItem("aura.chat.messages.v1", JSON.stringify(messages.slice(-40))); } catch { /* storage may be disabled */ }
   }, [messages, busy]);
@@ -107,7 +115,7 @@ export default function CompanionChat({
     } catch { /* Browser speech remains available as fallback. */ }
   };
 
-  const browserSpeak = (text: string, delivery: Reply["plan"]["delivery"]) => {
+  const browserSpeak = (text: string, delivery: Reply["plan"]["delivery"], languageCode = language) => {
     if (!("speechSynthesis" in window)) {
       onConversationState("idle");
       return;
@@ -116,10 +124,16 @@ export default function CompanionChat({
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     const voices = window.speechSynthesis.getVoices();
-    const preferred = voices.find(v => /female|zira|samantha|aria|jenny|google uk english female/i.test(v.name))
+    const localeByLanguage: Record<string, string> = {
+      English: "en-IN", Telugu: "te-IN", Hindi: "hi-IN", Tamil: "ta-IN", Kannada: "kn-IN", Malayalam: "ml-IN",
+    };
+    const requestedLocale = localeByLanguage[languageCode] || "en-IN";
+    const matching = voices.filter(v => v.lang.toLowerCase().startsWith(requestedLocale.slice(0, 2).toLowerCase()));
+    const preferred = matching.find(v => /female|zira|samantha|aria|jenny/i.test(v.name)) || matching[0]
+      || voices.find(v => /female|zira|samantha|aria|jenny|google uk english female/i.test(v.name))
       || voices.find(v => /^en/i.test(v.lang));
     if (preferred) utterance.voice = preferred;
-    utterance.lang = preferred?.lang || "en-US";
+    utterance.lang = preferred?.lang || requestedLocale;
     utterance.rate = delivery === "gentle" || delivery === "empathetic" ? 0.91
       : delivery === "excited" ? 1.08 : delivery === "playful" ? 1.02 : 0.98;
     utterance.pitch = delivery === "playful" || delivery === "excited" ? 1.12 : 1.04;
@@ -141,10 +155,16 @@ export default function CompanionChat({
     window.speechSynthesis.speak(utterance);
   };
 
-  const speak = async (text: string, delivery: Reply["plan"]["delivery"]) => {
+  const speak = async (text: string, delivery: Reply["plan"]["delivery"], speechLanguage = language) => {
     let streamStarted = false;
     if (!voiceEnabled) {
       onConversationState("idle");
+      return;
+    }
+    if (speechLanguage !== "auto" && speechLanguage !== "English") {
+      // Kokoro is configured for English. Use an installed matching system voice
+      // for other languages instead of sending unsupported text to the English pipeline.
+      browserSpeak(text, delivery, speechLanguage);
       return;
     }
     try {
@@ -326,6 +346,7 @@ export default function CompanionChat({
           messages: next.filter((m, i) => !(i === 0 && m.role === "assistant")).slice(-24),
           session_id: "aura-browser-session",
           personality: "warm, youthful, expressive feminine companion; playful when appropriate, emotionally intelligent, never artificially cheerful",
+          language,
         }),
         signal: controller.signal,
       });
@@ -336,6 +357,7 @@ export default function CompanionChat({
       const data = await response.json() as Reply;
       if (!mountedRef.current) return;
       setMessages(current => [...current, { role: "assistant", content: data.reply }]);
+      if (data.language && data.language !== "Auto") setLanguage(data.language);
       onEmotion(data.plan?.emotion || "neutral");
       onExpression(data.plan?.expression || "neutral");
       if (data.plan?.gesture && data.plan.gesture !== "none") onGesture(data.plan.gesture);
@@ -343,7 +365,7 @@ export default function CompanionChat({
       if (speechTimerRef.current !== null) window.clearTimeout(speechTimerRef.current);
       speechTimerRef.current = window.setTimeout(() => {
         speechTimerRef.current = null;
-        if (mountedRef.current) speak(data.reply, data.plan?.delivery || "conversational");
+        if (mountedRef.current) speak(data.reply, data.plan?.delivery || "conversational", data.language || language);
       }, delay);
     } catch (err) {
       if ((err as Error).name !== "AbortError") {
@@ -396,7 +418,7 @@ export default function CompanionChat({
             const form = new FormData();
             const ext = (recorder.mimeType || "").includes("mp4") ? "m4a" : "webm";
             form.append("audio", blob, "aura-recording." + ext);
-            form.append("language", "en");
+            form.append("language", "auto");
             const response = await fetch(API + "/api/transcribe", { method: "POST", body: form });
             if (!response.ok) {
               const data = await response.json().catch(() => ({}));
@@ -439,7 +461,8 @@ export default function CompanionChat({
       return;
     }
     const recognition = new SpeechRecognitionCtor();
-    recognition.lang = "en-IN";
+    const recognitionLocales: Record<string, string> = { English: "en-IN", Telugu: "te-IN", Hindi: "hi-IN", Tamil: "ta-IN", Kannada: "kn-IN", Malayalam: "ml-IN" };
+    recognition.lang = recognitionLocales[language] || "en-IN";
     recognition.continuous = false;
     recognition.interimResults = true;
     recognition.onstart = () => {
@@ -515,6 +538,12 @@ export default function CompanionChat({
       <div className="aura-chat-head">
         <div className="aura-chat-title"><span className="chat-orb">✦</span><div><strong>Talk to AURA</strong><small>{status}</small></div></div>
         <div className="chat-head-actions">
+          <label className="language-picker" title="Conversation language">
+            <span>LANG</span>
+            <select aria-label="Conversation language" value={language} onChange={event => setLanguage(event.target.value)}>
+              <option value="auto">Auto</option><option value="English">English</option><option value="Telugu">తెలుగు</option><option value="Hindi">हिन्दी</option><option value="Tamil">தமிழ்</option><option value="Kannada">ಕನ್ನಡ</option><option value="Malayalam">മലയാളം</option>
+            </select>
+          </label>
           <button className="chat-icon" title="Test your speakers" onClick={testVoice}>🔊</button>
           <button className={voiceEnabled ? "chat-icon active" : "chat-icon"} title="Toggle spoken replies" onClick={() => setVoiceEnabled(v => !v)}>{voiceEnabled ? "♫" : "♪"}</button>
           <button className="chat-icon" title="Stop speaking" onClick={stopSpeaking}>■</button>
@@ -535,7 +564,7 @@ export default function CompanionChat({
         <input value={draft} onChange={e => setDraft(e.target.value)} placeholder={listening ? "Listening…" : "Message AURA…"} disabled={busy} />
         <button type="submit" className="chat-send" disabled={busy || !draft.trim()}>↑</button>
       </form>
-      <div className="chat-footnote">Local Qwen · Streaming Kokoro · {memoryCount} saved memories</div>
+      <div className="chat-footnote">Local Qwen · {language === "auto" ? "Auto language" : language} · {language === "auto" || language === "English" ? "Kokoro neural voice" : "System voice when available"} · {memoryCount} saved memories</div>
     </aside>
   );
 }
