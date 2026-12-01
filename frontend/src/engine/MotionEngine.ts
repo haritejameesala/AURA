@@ -70,6 +70,17 @@ const motions: Record<string, Motion> = {
 // Its upper-arm child vectors point +X on the left and -X on the right.
 // Therefore lowering both arms requires NEGATIVE Z on the left and
 // POSITIVE Z on the right. The previous signs rotated both arms upward.
+const relaxedFingerPose: Pose = {};
+for (const [finger, curl] of [
+  ["Thumb", 0.16], ["Index", 0.22], ["Middle", 0.24], ["Ring", 0.25], ["Little", 0.27],
+] as const) {
+  for (const side of ["left", "right"] as const) {
+    relaxedFingerPose[`${side}${finger}Proximal`] = [curl, 0, 0];
+    relaxedFingerPose[`${side}${finger}Intermediate`] = [curl * 0.72, 0, 0];
+    relaxedFingerPose[`${side}${finger}Distal`] = [curl * 0.45, 0, 0];
+  }
+}
+
 const relaxedPose: Pose = {
   leftShoulder: [0, 0, 0.035],
   rightShoulder: [0, 0, -0.035],
@@ -79,12 +90,7 @@ const relaxedPose: Pose = {
   rightLowerArm: [0.28, 0, -0.12],
   leftHand: [0, 0, 0.025],
   rightHand: [0, 0, -0.025],
-  ...Object.fromEntries(([
-    ["Thumb", 0.16], ["Index", 0.22], ["Middle", 0.24], ["Ring", 0.25], ["Little", 0.27],
-  ] as const).flatMap(([finger, curl]) => ([
-    [`left${finger}Proximal`, [curl, 0, 0]], [`left${finger}Intermediate`, [curl * 0.72, 0, 0]], [`left${finger}Distal`, [curl * 0.45, 0, 0]],
-    [`right${finger}Proximal`, [curl, 0, 0]], [`right${finger}Intermediate`, [curl * 0.72, 0, 0]], [`right${finger}Distal`, [curl * 0.45, 0, 0]],
-  ]))),
+  ...relaxedFingerPose,
   leftUpperLeg: [0.015, 0, 0.015],
   rightUpperLeg: [0.015, 0, -0.015],
   leftLowerLeg: [0.045, 0, 0],
