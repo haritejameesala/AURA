@@ -13,6 +13,7 @@ class ChatRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=32)
     session_id: str = Field(default="default", min_length=1, max_length=120)
     personality: str = Field(default="warm, youthful, expressive, playful and emotionally attentive", max_length=500)
+    language: str = Field(default="auto", max_length=40)
 
 class Vocalization(BaseModel):
     kind: Literal["laugh", "chuckle", "gasp", "sigh", "soft_laugh", "none"] = "none"
@@ -31,6 +32,7 @@ class ChatResponse(BaseModel):
     reply: str
     plan: SpeechPlan
     model: str
+    language: str = "English"
 
 
 class SpeechRequest(BaseModel):
