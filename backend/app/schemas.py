@@ -25,7 +25,7 @@ class SpeechPlan(BaseModel):
     expression: Expression = "neutral"
     gesture: Gesture = "none"
     delivery: Literal["conversational", "gentle", "excited", "playful", "serious", "empathetic"] = "conversational"
-    vocalizations: list[Vocalization] = Field(default_factory=list)
+    vocalizations: list[Vocalization] = Field(default_factory=list, max_length=1)
     pause_ms: int = Field(default=0, ge=0, le=1800)
 
 class ChatResponse(BaseModel):
