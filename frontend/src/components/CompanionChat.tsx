@@ -253,7 +253,7 @@ export default function CompanionChat({
   const send = async (raw: string) => {
     const text = raw.trim();
     if (!text || busy) return;
-    const rememberMatch = text.match(/^(?:please\\s+)?remember(?: that)?\\s+(.+)$/i);
+    const rememberMatch = text.match(/^(?:please\s+)?remember(?: that)?\s+(.+)$/i);
     if (rememberMatch) {
       try {
         const response = await fetch(API + "/api/memory", {
@@ -270,7 +270,7 @@ export default function CompanionChat({
       } catch (err) { setError(err instanceof Error ? err.message : "Memory save failed"); }
       return;
     }
-    if (/^(?:please\\s+)?forget (?:everything|all|what you remember|my memories)$/i.test(text)) {
+    if (/^(?:please\s+)?forget (?:everything|all|what you remember|my memories)$/i.test(text)) {
       try {
         await fetch(API + "/api/memory?session_id=aura-browser-session", { method: "DELETE" });
         setMemoryCount(0);
@@ -512,7 +512,7 @@ export default function CompanionChat({
         <input value={draft} onChange={e => setDraft(e.target.value)} placeholder={listening ? "Listening…" : "Message AURA…"} disabled={busy} />
         <button type="submit" className="chat-send" disabled={busy || !draft.trim()}>↑</button>
       </form>
-      <div className="chat-footnote">Local Qwen · Streaming Kokoro · ${memoryCount} saved memories</div>
+      <div className="chat-footnote">Local Qwen · Streaming Kokoro · {memoryCount} saved memories</div>
     </aside>
   );
 }
