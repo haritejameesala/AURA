@@ -308,7 +308,7 @@ function VRMAvatar({
       if (leftEye) leftEyeBase.current = leftEye.rotation.clone();
       if (rightEye) rightEyeBase.current = rightEye.rotation.clone();
       engineRef.current = new MotionEngine(vrm);
-      behaviourRef.current = new BehaviourEngine();
+      behaviourRef.current = new BehaviourEngine((pitch, yaw) => engineRef.current?.setAttentionTarget(pitch, yaw));
       orchestratorRef.current = new BehaviourOrchestrator();
       const box = new THREE.Box3().setFromObject(vrm.scene);
       const height = box.max.y - box.min.y;
@@ -418,7 +418,30 @@ function App() {
   const [swapSides, setSwapSides] = useState(false);
   const [landmarkCount, setLandmarkCount] = useState(0);
 
-  const handleReady = useCallback(() => setAvatarReady(true), []);
+  // Keep the latest UI selections available to the asynchronous VRM loader.
+  const autonomousEnabledRef = useRef(autonomousEnabled);
+  const conversationStateRef = useRef(conversationState);
+  const companionEmotionRef = useRef(companionEmotion);
+  autonomousEnabledRef.current = autonomousEnabled;
+  conversationStateRef.current = conversationState;
+  companionEmotionRef.current = companionEmotion;
+
+  const handleReady = useCallback(() => {
+    setAvatarReady(true);
+    behaviourRef.current?.setEnabled(autonomousEnabledRef.current);
+    orchestratorRef.current?.setConversationState(conversationStateRef.current);
+    orchestratorRef.current?.setEmotion(companionEmotionRef.current);
+    const expressionMap: Record<CompanionEmotion, string> = {
+      neutral: "neutral", happy: "happy", curious: "surprised",
+      concerned: "sad", sad: "sad", excited: "happy",
+    };
+    const manager = vrmRef.current?.expressionManager;
+    if (manager) {
+      ["neutral", "happy", "angry", "sad", "surprised", "relaxed"].forEach((name) => manager.setValue(name, 0));
+      manager.setValue(expressionMap[companionEmotionRef.current], 1);
+      setActiveExpression(expressionMap[companionEmotionRef.current]);
+    }
+  }, []);
   const handleStatus = useCallback((value: string) => setCameraStatus(value), []);
   const handleError = useCallback((value: string) => setCameraError(value), []);
   const handleLandmarks = useCallback((points: NormalizedLandmark[] | null) => {
