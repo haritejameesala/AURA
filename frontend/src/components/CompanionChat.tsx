@@ -138,7 +138,6 @@ export default function CompanionChat({
       const AudioContextCtor = window.AudioContext || (window as any).webkitAudioContext;
       let context: AudioContext | null = null;
       let analyser: AnalyserNode | null = null;
-      let source: MediaElementAudioSourceNode | null = null;
       let frame = 0;
       let finished = false;
       const finish = () => {
@@ -159,7 +158,7 @@ export default function CompanionChat({
         context = new AudioContextCtor();
         analyser = context.createAnalyser();
         analyser.fftSize = 512;
-        source = context.createMediaElementSource(audio);
+        const source = context.createMediaElementSource(audio);
         source.connect(analyser);
         analyser.connect(context.destination);
         const samples = new Uint8Array(analyser.fftSize);
