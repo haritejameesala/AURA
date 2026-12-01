@@ -701,6 +701,7 @@ function App() {
           onExpression={setExpression}
           onGesture={handleChatGesture}
           onSpeechLevel={handleSpeechLevel}
+          onViseme={handleViseme}
         />
 
         {showControls && <div className="control-dock">
