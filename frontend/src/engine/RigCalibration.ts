@@ -39,8 +39,10 @@ const JOINT_LIMITS: Partial<Record<RigBoneName, JointLimit>> = {
   // X is axial forearm roll; Z is the elbow hinge axis for this avatar.
   leftLowerArm:  { min: [-1.75, -0.65, -1.75], max: [1.75, 0.65, 1.75] },
   rightLowerArm: { min: [-1.75, -0.65, -1.75], max: [1.75, 0.65, 1.75] },
-  leftHand:  { min: [-0.65, -0.65, -0.65], max: [0.65, 0.65, 0.65] },
-  rightHand: { min: [-0.65, -0.65, -0.65], max: [0.65, 0.65, 0.65] },
+  // Wrist X carries the measured forearm-axis palm roll (about +/- 90 deg).
+  // Y/Z remain conservative to avoid unwanted wrist deviation.
+  leftHand:  { min: [-1.80, -0.65, -0.65], max: [1.80, 0.65, 0.65] },
+  rightHand: { min: [-1.80, -0.65, -0.65], max: [1.80, 0.65, 0.65] },
   leftUpperLeg:  { min: [-0.85, -0.65, -0.55], max: [0.85, 0.65, 0.55] },
   rightUpperLeg: { min: [-0.85, -0.65, -0.55], max: [0.85, 0.65, 0.55] },
   leftLowerLeg:  { min: [-0.15, -0.35, -0.20], max: [2.35, 0.35, 0.20] },
