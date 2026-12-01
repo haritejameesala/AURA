@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
 from .prompts import SYSTEM_PROMPT
-from .schemas import ChatRequest, ChatResponse, SpeechPlan
+from .schemas import ChatRequest, ChatResponse, SpeechPlan, SpeechRequest
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("aura")
@@ -130,3 +130,28 @@ async def chat(payload: ChatRequest):
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("app.main:app", host=settings.host, port=settings.port, reload=True)
+
+
+@app.post("/api/speech")
+async def speech(payload: SpeechRequest):
+    """Generate a local neural voice WAV; the browser handles playback and lip-sync."""
+    from fastapi import Response
+    from starlette.concurrency import run_in_threadpool
+    from .voice import synthesize_wav
+
+    speed = {
+        "gentle": 0.91,
+        "empathetic": 0.92,
+        "excited": 1.08,
+        "playful": 1.04,
+        "serious": 0.96,
+        "conversational": 1.0,
+    }[payload.delivery]
+    try:
+        audio = await run_in_threadpool(synthesize_wav, payload.text, payload.voice, speed)
+        return Response(content=audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        log.exception("Neural speech synthesis failed")
+        raise HTTPException(status_code=502, detail="Neural voice synthesis failed. Check the Kokoro installation and eSpeak NG.") from exc
