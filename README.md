@@ -7,8 +7,10 @@ AURA is a browser-based 3D companion built around a calibrated VRM avatar, natur
 - **Avatar runtime:** React, Three.js, React Three Fiber and VRM.
 - **Motion:** hand-authored Motion Engine clips, idle dynamics, attention behaviour and semantic conversation gestures.
 - **Local AI brain:** FastAPI backend connected to Ollama; lightweight default model `qwen2.5:1.5b`.
-- **Conversation:** text chat, browser microphone input (where supported), semantic emotion/expression/gesture plans and browser speech output fallback.
-- **Not yet integrated:** neural expressive TTS, generated laughter/gasps/sighs, streaming audio, interruption/barge-in, phoneme-level lip sync and persistent memory. These are the next voice-engine milestones. Browser speech output is a temporary development fallback, not the final AURA voice.
+- **Conversation:** text chat, browser microphone input (Chrome SpeechRecognition where available), semantic emotion/expression/gesture plans and local chat-history persistence in browser storage.
+- **Neural voice:** optional local Kokoro TTS endpoint, WAV playback, audio-envelope-driven mouth opening and speaking body motion; browser speech synthesis remains the automatic fallback.
+- **Motion commands:** wave, nod, head shake, explain, point, celebrate, dance, jump and stop.
+- **Still in development:** phoneme-accurate visemes, fully local streaming STT, generated natural-sounding laughter/gasps/sighs, true streaming TTS and cross-device long-term memory.
 
 ## Run locally (Windows PowerShell)
 
@@ -29,7 +31,7 @@ From the repository root:
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r backend\requirements.txt
-Copy-Item backend\.env.example backend\.env
+if (!(Test-Path backend\.env)) { Copy-Item backend\.env.example backend\.env }
 uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --reload
 ```
 
