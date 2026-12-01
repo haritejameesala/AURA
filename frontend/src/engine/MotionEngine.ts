@@ -187,7 +187,6 @@ export class MotionEngine {
       limbAxes: rig.limbAxes,
     };
     console.log("AURA calibrated VRM rig:", this.rigDiagnostics);
-    console.log("AURA calibrated palm-forward wrist offsets (radians):", this.palmRollOffsets);
     console.table(this.rigDiagnostics.armAxes);
     console.log("AURA measured limb rest axes (X/Y/Z perturbation probe):");
     console.table(this.rigDiagnostics.limbAxes);
