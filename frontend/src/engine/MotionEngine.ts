@@ -15,13 +15,15 @@ export type ExternalPose = Pose;
  * affected joints blend from this baseline towards the clip pose and back.
  */
 const motions: Record<string, Motion> = {
-  wave: { duration: 1.8, frames: [
+  wave: { duration: 2.25, frames: [
     { time: 0, pose: {} },
-    { time: 0.35, pose: { leftUpperArm: [0,0,1.15], leftLowerArm: [0,0,0.65] } },
-    { time: 0.65, pose: { leftUpperArm: [0,0,1.15], leftLowerArm: [0,0,1.15], leftHand: [0,0,0.2] } },
-    { time: 0.95, pose: { leftUpperArm: [0,0,1.15], leftLowerArm: [0,0,-0.4] } },
-    { time: 1.25, pose: { leftUpperArm: [0,0,1.15], leftLowerArm: [0,0,1.15] } },
-    { time: 1.8, pose: {} },
+    { time: 0.32, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,0,0.12], leftHand: [0.04,0.08,0.02], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], hips: [0,0.015,0.015] } },
+    { time: 0.62, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,0,0.12], leftHand: [0.02,0.27,0.12], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], spine: [0.015,0.015,0], hips: [0,0.025,0.02] } },
+    { time: 0.92, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,0,0.12], leftHand: [0.02,-0.27,-0.12], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], chest: [0,0.02,0] } },
+    { time: 1.22, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,0,0.12], leftHand: [0.02,0.27,0.12], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0] } },
+    { time: 1.52, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,0,0.12], leftHand: [0.02,-0.27,-0.12], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0] } },
+    { time: 1.82, pose: { leftShoulder: [0.02,0,0.04], leftUpperArm: [-0.08,0.04,0.48], leftLowerArm: [0.72,0,0.06], leftHand: [0,0.08,0.02] } },
+    { time: 2.25, pose: {} },
   ]},
   raiseLeft: { duration: 1.2, frames: [
     { time: 0, pose: {} }, { time: 0.6, pose: { leftUpperArm: [0,0,1.5], leftLowerArm: [0,0,0.1] } },
@@ -52,11 +54,11 @@ const motions: Record<string, Motion> = {
     { time: 2, pose: { leftUpperArm: [0,0,1.2], rightUpperArm: [0,0,-1.2], chest: [-0.1,0,0] } }, { time: 3, pose: {} },
   ]},
   dance: { duration: 4.8, loop: true, frames: [
-    { time: 0, pose: { chest: [0,-0.08,0], leftUpperArm: [0,0,0.5], rightUpperArm: [0,0,-0.5] } },
-    { time: 1.2, pose: { chest: [0,0.12,0], hips: [0,0.08,0], leftUpperArm: [0,0,1], rightUpperArm: [0,0,-0.3] } },
-    { time: 2.4, pose: { chest: [0,-0.12,0], hips: [0,-0.08,0], leftUpperArm: [0,0,0.3], rightUpperArm: [0,0,-1] } },
-    { time: 3.6, pose: { chest: [0,0.12,0], hips: [0,0.08,0], leftUpperArm: [0,0,1], rightUpperArm: [0,0,-0.3] } },
-    { time: 4.8, pose: { chest: [0,-0.08,0], hips: [0,-0.08,0], leftUpperArm: [0,0,0.5], rightUpperArm: [0,0,-0.5] } },
+    { time: 0, pose: { spine: [0.015,-0.04,0.025], chest: [0,-0.08,0.025], upperChest: [0,-0.035,0], hips: [0,-0.10,0.035], leftUpperArm: [0.08,0,0.48], rightUpperArm: [-0.08,0,-0.48], leftUpperLeg: [0.04,0.02,0.035], rightUpperLeg: [-0.04,-0.02,-0.035], leftLowerLeg: [0.16,0,0], rightLowerLeg: [0.10,0,0], leftFoot: [-0.08,0,0], rightFoot: [-0.04,0,0], head: [0.015,-0.025,0] } },
+    { time: 1.2, pose: { spine: [-0.025,0.07,-0.025], chest: [0,0.12,-0.025], upperChest: [0,0.05,0], hips: [0,0.13,-0.06], leftUpperArm: [0.04,0,0.95], rightUpperArm: [-0.08,0,-0.28], leftLowerArm: [0.28,0,0.08], rightLowerArm: [0.18,0,-0.04], leftUpperLeg: [-0.08,-0.03,-0.07], rightUpperLeg: [0.12,0.03,0.07], leftLowerLeg: [0.08,0,0], rightLowerLeg: [0.34,0,0], leftFoot: [-0.04,0,0], rightFoot: [-0.16,0,0], head: [-0.025,0.035,-0.02] } },
+    { time: 2.4, pose: { spine: [0.025,-0.07,0.025], chest: [0,-0.12,0.025], upperChest: [0,-0.05,0], hips: [0,-0.13,0.06], leftUpperArm: [0.08,0,0.28], rightUpperArm: [-0.04,0,-0.95], leftLowerArm: [0.18,0,0.04], rightLowerArm: [0.28,0,-0.08], leftUpperLeg: [0.12,0.03,0.07], rightUpperLeg: [-0.08,-0.03,-0.07], leftLowerLeg: [0.34,0,0], rightLowerLeg: [0.08,0,0], leftFoot: [-0.16,0,0], rightFoot: [-0.04,0,0], head: [0.025,-0.035,0.02] } },
+    { time: 3.6, pose: { spine: [-0.025,0.07,-0.025], chest: [0,0.12,-0.025], upperChest: [0,0.05,0], hips: [0,0.13,-0.06], leftUpperArm: [0.04,0,0.95], rightUpperArm: [-0.08,0,-0.28], leftLowerArm: [0.28,0,0.08], rightLowerArm: [0.18,0,-0.04], leftUpperLeg: [-0.08,-0.03,-0.07], rightUpperLeg: [0.12,0.03,0.07], leftLowerLeg: [0.08,0,0], rightLowerLeg: [0.34,0,0], leftFoot: [-0.04,0,0], rightFoot: [-0.16,0,0], head: [-0.025,0.035,-0.02] } },
+    { time: 4.8, pose: { spine: [0.015,-0.04,0.025], chest: [0,-0.08,0.025], upperChest: [0,-0.035,0], hips: [0,-0.10,0.035], leftUpperArm: [0.08,0,0.48], rightUpperArm: [-0.08,0,-0.48], leftUpperLeg: [0.04,0.02,0.035], rightUpperLeg: [-0.04,-0.02,-0.035], leftLowerLeg: [0.16,0,0], rightLowerLeg: [0.10,0,0], leftFoot: [-0.08,0,0], rightFoot: [-0.04,0,0], head: [0.015,-0.025,0] } },
   ]},
 };
 
@@ -209,6 +211,26 @@ export class MotionEngine {
         THREE.MathUtils.lerp(a[2],b[2],t),
       ];
     }
+    // Layer a small, continuous weight transfer onto every authored action.
+    // Dance and celebration receive a stronger full-body groove below.
+    const phase = this.elapsed * (this.activeMotionName === "dance" ? 2.1 : 1.65);
+    const energy = this.activeMotionName === "dance" ? 1.0 : this.activeMotionName === "celebrate" ? 0.78 : 0.22;
+    const sway = Math.sin(phase) * energy;
+    const bounce = (0.5 + 0.5 * Math.sin(phase * 2 - 0.8)) * energy;
+    const add = (name: string, value: Rotation) => {
+      const current = result[name] ?? [0, 0, 0];
+      result[name] = [current[0] + value[0], current[1] + value[1], current[2] + value[2]];
+    };
+    add("hips", [0, sway * 0.075, sway * 0.055]);
+    add("spine", [bounce * 0.018, sway * 0.025, -sway * 0.018]);
+    add("chest", [-bounce * 0.018, -sway * 0.018, sway * 0.012]);
+    add("leftUpperLeg", [bounce * 0.045, 0, sway * 0.025]);
+    add("rightUpperLeg", [bounce * 0.045, 0, -sway * 0.025]);
+    add("leftLowerLeg", [bounce * (0.10 + energy * 0.10), 0, 0]);
+    add("rightLowerLeg", [bounce * (0.10 + energy * 0.10), 0, 0]);
+    add("leftFoot", [-bounce * 0.045, 0, 0]);
+    add("rightFoot", [-bounce * 0.045, 0, 0]);
+    add("head", [-bounce * 0.012, -sway * 0.018, sway * 0.012]);
     return result;
   }
 
