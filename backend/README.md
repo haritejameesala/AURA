@@ -29,7 +29,11 @@ uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --reload
 Health: http://127.0.0.1:8000/health
 API docs: http://127.0.0.1:8000/docs
 
-The chat endpoint returns a validated semantic speech plan. The optional Kokoro route synthesizes local WAV speech; the browser analyses playback amplitude for mouth-open and speaking-body motion. Browser speech synthesis remains the fallback.
+The chat endpoint returns a validated semantic speech plan and a resolved response language. The chat UI supports Auto, English, Telugu, Hindi, Tamil, Kannada and Malayalam preferences, persisted in browser localStorage. Explicit requests such as 'talk in Telugu' switch the language for subsequent turns. Auto mode detects common Indic writing systems; romanized language detection remains model-led.
+
+Kokoro is currently configured with its English pipeline. AURA routes non-English replies to the browser's system speech synthesis using the corresponding locale. Actual speech quality and availability depend on the voices installed in Windows/browser; this does not provide a dedicated Telugu neural voice. Local Whisper transcription is requested in Auto mode for multilingual input.
+
+The optional Kokoro route synthesizes local WAV speech; the browser analyses playback amplitude for mouth-open and speaking-body motion. Browser speech synthesis remains the fallback.
 ## Backend tests
 
 From the repository root, with the virtual environment activated:
@@ -39,7 +43,7 @@ $env:PYTHONPATH = "backend"
 python -m unittest discover -s backend/tests -v
 ```
 
-The action-intent tests cover dance, stop, wave, celebration and unrelated chat messages.
+The tests cover avatar action intent and explicit/automatic language selection, including Telugu and Hindi script detection.
 
 ## Optional local neural voice (Kokoro)
 
