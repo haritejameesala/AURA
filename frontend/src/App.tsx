@@ -90,19 +90,22 @@ function calculateRetargetPose(points: NormalizedLandmark[], mirror: boolean, in
   const signedAngle = (a: THREE.Vector2, b: THREE.Vector2) =>
     Math.atan2(a.x * b.y - a.y * b.x, a.dot(b));
 
-  // The avatar's normalized upper-arm rest pose is a T-pose: left arm
-  // points outward along -camera-X and right arm along +camera-X. Express
-  // movement relative to those outward axes, not the camera's +X axis.
-  // This makes horizontal = 0, left-down = -PI/2 and right-down = +PI/2.
+  // Retarget as a delta from the avatar's neutral T-pose. The previous
+  // mapping fed absolute screen angles into a joint offset, so a perfectly
+  // horizontal arm produced approximately +/-PI and was clamped near 90°.
+  // Left neutral points toward screen-left (PI); right neutral points screen-right (0).
+  const wrapAngle = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
   if (pairVisible(leftShoulderIndex, leftElbowIndex)) {
     const v = vector2D(at(leftShoulderIndex), at(leftElbowIndex));
-    const angle = Math.atan2(v.y, v.x);
-    pose.leftUpperArm = [0, 0, THREE.MathUtils.clamp(angle, -1.62, 1.62) * intensity];
+    const cameraAngle = Math.atan2(v.y, v.x);
+    const deltaFromT = wrapAngle(cameraAngle - Math.PI);
+    pose.leftUpperArm = [0, 0, THREE.MathUtils.clamp(deltaFromT, -1.45, 1.45) * intensity];
   }
   if (pairVisible(rightShoulderIndex, rightElbowIndex)) {
     const v = vector2D(at(rightShoulderIndex), at(rightElbowIndex));
-    const angle = -Math.atan2(v.y, -v.x);
-    pose.rightUpperArm = [0, 0, THREE.MathUtils.clamp(angle, -1.62, 1.62) * intensity];
+    const cameraAngle = Math.atan2(v.y, v.x);
+    const deltaFromT = wrapAngle(cameraAngle);
+    pose.rightUpperArm = [0, 0, THREE.MathUtils.clamp(deltaFromT, -1.45, 1.45) * intensity];
   }
 
   // Calculate elbow flexion relative to each upper arm. Preserve the sign
