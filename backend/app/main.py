@@ -1,0 +1,97 @@
+import json
+import logging
+from typing import Any
+import httpx
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from .config import settings
+from .prompts import SYSTEM_PROMPT
+from .schemas import ChatRequest, ChatResponse, SpeechPlan
+
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("aura")
+
+app = FastAPI(title="AURA Companion API", version="0.1.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=list(settings.allowed_origins),
+    allow_credentials=True,
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)
+
+def extract_json(raw: str) -> dict[str, Any]:
+    text = raw.strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        raise ValueError("The model did not return a JSON object")
+    return json.loads(text[start:end + 1])
+
+@app.get("/health")
+async def health():
+    try:
+        async with httpx.AsyncClient(timeout=2.5) as client:
+            response = await client.get(f"{settings.ollama_base_url}/api/tags")
+            response.raise_for_status()
+            models = [item.get("name", "") for item in response.json().get("models", [])]
+        return {
+            "status": "ok",
+            "ollama": "connected",
+            "model": settings.ollama_model,
+            "model_available": any(
+                name == settings.ollama_model or name.startswith(settings.ollama_model + ":")
+                for name in models
+            ),
+        }
+    except (httpx.HTTPError, ValueError) as exc:
+        return {"status": "degraded", "ollama": "unavailable", "detail": str(exc)}
+
+@app.post("/api/chat", response_model=ChatResponse)
+async def chat(payload: ChatRequest):
+    recent = payload.messages[-24:]
+    conversation = [{"role": item.role, "content": item.content} for item in recent]
+    system = (
+        SYSTEM_PROMPT
+        + f"\nPersonality direction: {payload.personality}.\n"
+        + f"Preferred response language: {settings.language} (unless the user uses another language)."
+    )
+    body = {
+        "model": settings.ollama_model,
+        "messages": [{"role": "system", "content": system}, *conversation],
+        "stream": False,
+        "format": "json",
+        "options": {"temperature": 0.78, "top_p": 0.9, "num_ctx": 8192},
+        "keep_alive": "10m",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=5.0)) as client:
+            response = await client.post(f"{settings.ollama_base_url}/api/chat", json=body)
+            response.raise_for_status()
+            raw = response.json().get("message", {}).get("content", "")
+        parsed = extract_json(raw)
+        reply = str(parsed.get("reply", "")).strip()
+        if not reply:
+            raise ValueError("Model returned an empty reply")
+        try:
+            plan = SpeechPlan.model_validate(parsed.get("plan", {}))
+        except Exception:
+            plan = SpeechPlan()
+        return ChatResponse(reply=reply, plan=plan, model=settings.ollama_model)
+    except httpx.ConnectError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Cannot reach Ollama. Start it with 'ollama serve' and verify the model is installed."
+        ) from exc
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=502, detail=f"Ollama returned HTTP {exc.response.status_code}.") from exc
+    except (httpx.TimeoutException, TimeoutError) as exc:
+        raise HTTPException(status_code=504, detail="AURA's local model took too long to respond.") from exc
+    except (ValueError, json.JSONDecodeError) as exc:
+        log.exception("Could not parse Ollama response")
+        raise HTTPException(status_code=502, detail="The local model returned an invalid response. Try again.") from exc
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("app.main:app", host=settings.host, port=settings.port, reload=True)
