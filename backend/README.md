@@ -94,3 +94,22 @@ AURA stores only explicit remember requests in backend/aura_memory.sqlite3. Memo
 The chat model returns a constrained speech plan with emotion, facial expression, gesture, delivery style, pause timing and at most one contextual vocal reaction. The browser schedules short laugh/chuckle/gasp/sigh reactions before, during or after the main response. These reactions currently use the browser's installed speech voice, while English dialogue uses Kokoro. This is a first-stage expressive delivery system, not a dedicated non-verbal laughter or breath-synthesis model.
 
 The behaviour orchestrator also layers low-amplitude breathing, idle sway, transition settling, listening nods and emotion-dependent posture offsets on top of the existing motion engine. All offsets remain intentionally subtle and do not directly write to VRM bones.
+
+## Companion memory
+
+AURA stores explicit user-approved memories in the local SQLite database at `backend/aura_memory.sqlite3`. The browser creates a stable profile/session identifier in localStorage, so saved memories remain associated with that browser profile across reloads and backend restarts. Different browser profiles remain isolated.
+
+Supported chat commands:
+- `remember that I prefer concise answers` — save a user-approved detail.
+- `what do you remember?` — list the saved details for this profile.
+- `forget concise answers` — delete a matching saved detail.
+- `forget everything` — clear saved memories for this profile.
+
+The memory API validates input, limits content to 500 characters, and bounds list responses. Memories are injected into the local model's system context as user-approved facts and should be used only when relevant. They are not automatically inferred from every conversation. The database is local to this installation; it is not cloud-synced or encrypted by this feature. Clearing browser localStorage changes the profile identifier and can make its previous memories inaccessible from that browser, but does not erase the SQLite rows. To fully remove stored data, clear it through AURA's chat command or delete the local database while the backend is stopped.
+
+Run backend tests from the repository root:
+```powershell
+.\.venv\Scripts\Activate.ps1
+$env:PYTHONPATH = "backend"
+python -m unittest discover -s backend\tests -v
+```
