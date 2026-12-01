@@ -46,6 +46,7 @@ export default function CompanionChat({
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [status, setStatus] = useState("Checking local AI…");
   const [error, setError] = useState("");
+  const [memoryCount, setMemoryCount] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<any>(null);
   const messagesRef = useRef(messages);
@@ -63,6 +64,7 @@ export default function CompanionChat({
 
   useEffect(() => {
     mountedRef.current = true;
+    fetch(API + "/api/memory?session_id=aura-browser-session").then(r => r.json()).then(data => { if (mountedRef.current) setMemoryCount(Array.isArray(data.memories) ? data.memories.length : 0); }).catch(() => {});
     fetch(`${API}/health`).then(r => r.json()).then(data => {
       if (!mountedRef.current) return;
       setStatus(data.ollama === "connected" && data.model_available
@@ -251,6 +253,33 @@ export default function CompanionChat({
   const send = async (raw: string) => {
     const text = raw.trim();
     if (!text || busy) return;
+    const rememberMatch = text.match(/^(?:please\\s+)?remember(?: that)?\\s+(.+)$/i);
+    if (rememberMatch) {
+      try {
+        const response = await fetch(API + "/api/memory", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session_id: "aura-browser-session", content: rememberMatch[1] }),
+        });
+        if (!response.ok) throw new Error("Memory could not be saved");
+        const data = await response.json();
+        setMemoryCount(count => count + (data.memory ? 1 : 0));
+        setMessages(current => [...current, { role: "user", content: text }, { role: "assistant", content: "I'll remember that. You can ask me to forget it whenever you like." }]);
+        setDraft("");
+        onEmotion("happy");
+        void speak("I'll remember that.", "gentle");
+      } catch (err) { setError(err instanceof Error ? err.message : "Memory save failed"); }
+      return;
+    }
+    if (/^(?:please\\s+)?forget (?:everything|all|what you remember|my memories)$/i.test(text)) {
+      try {
+        await fetch(API + "/api/memory?session_id=aura-browser-session", { method: "DELETE" });
+        setMemoryCount(0);
+        setMessages(current => [...current, { role: "user", content: text }, { role: "assistant", content: "I've cleared the memories saved in this AURA browser session." }]);
+        setDraft("");
+        void speak("I've cleared the memories saved in this session.", "gentle");
+      } catch { setError("Could not clear saved memories."); }
+      return;
+    }
     await unlockAudio();
     window.speechSynthesis?.cancel();
     audioRef.current?.pause();
@@ -483,7 +512,7 @@ export default function CompanionChat({
         <input value={draft} onChange={e => setDraft(e.target.value)} placeholder={listening ? "Listening…" : "Message AURA…"} disabled={busy} />
         <button type="submit" className="chat-send" disabled={busy || !draft.trim()}>↑</button>
       </form>
-      <div className="chat-footnote">Local Qwen · Streaming Kokoro voice with browser fallback</div>
+      <div className="chat-footnote">Local Qwen · Streaming Kokoro · ${memoryCount} saved memories</div>
     </aside>
   );
 }
