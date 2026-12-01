@@ -16,6 +16,7 @@ export interface CalibratedRig {
   available: string[];
   missing: string[];
   segmentLengths: Record<string, number>;
+  armAxes: Record<string, Record<string, number[]>>;
 }
 
 /**
@@ -88,6 +89,45 @@ export function calibrateVRMRig(vrm: any): CalibratedRig {
   }
 
   vrm.scene.updateMatrixWorld(true);
+
+  // Runtime orientation diagnostics use the normalized VRM nodes that MotionEngine
+  // actually animates (not the source GLTF node axes).
+  const armAxes: Record<string, Record<string, number[]>> = {};
+  for (const side of ["left", "right"] as const) {
+    const lower = bones.get(`${side}LowerArm`);
+    const hand = bones.get(`${side}Hand`);
+    const index = bones.get(`${side}IndexProximal`);
+    const little = bones.get(`${side}LittleProximal`);
+    const middle = bones.get(`${side}MiddleProximal`);
+    if (!lower || !hand || !index || !little || !middle) continue;
+
+    const lowerQ = new THREE.Quaternion();
+    lower.getWorldQuaternion(lowerQ);
+    const inverseLowerQ = lowerQ.clone().invert();
+    const lowerPos = lower.getWorldPosition(new THREE.Vector3());
+    const handPos = hand.getWorldPosition(new THREE.Vector3());
+    const indexPos = index.getWorldPosition(new THREE.Vector3());
+    const littlePos = little.getWorldPosition(new THREE.Vector3());
+    const middlePos = middle.getWorldPosition(new THREE.Vector3());
+
+    const toLocalDirection = (direction: THREE.Vector3) =>
+      direction.normalize().applyQuaternion(inverseLowerQ);
+    const forearmAxis = toLocalDirection(handPos.clone().sub(lowerPos));
+    const fingerAxis = toLocalDirection(middlePos.clone().sub(handPos));
+    const handWidthAxis = toLocalDirection(littlePos.clone().sub(indexPos));
+    const palmNormal = fingerAxis.clone().cross(handWidthAxis).normalize();
+    const avatarForward = toLocalDirection(new THREE.Vector3(0, 0, 1));
+
+    const rounded = (v: THREE.Vector3) => v.toArray().map((n) => Number(n.toFixed(4)));
+    armAxes[side] = {
+      forearmLongitudinal: rounded(forearmAxis),
+      fingersDirection: rounded(fingerAxis),
+      handWidth: rounded(handWidthAxis),
+      palmNormal: rounded(palmNormal),
+      avatarForwardInForearmSpace: rounded(avatarForward),
+      palmForwardAlignment: [Number(palmNormal.dot(avatarForward).toFixed(4))],
+    };
+  }
   const segmentLengths: Record<string, number> = {};
   for (const [from, to] of SEGMENTS) {
     const a = bones.get(from);
@@ -103,7 +143,7 @@ export function calibrateVRMRig(vrm: any): CalibratedRig {
     }
   }
 
-  return { bones, baseRotations, available, missing, segmentLengths };
+  return { bones, baseRotations, available, missing, segmentLengths, armAxes };
 }
 
 export function constrainJointOffset(name: string, offset: JointOffset): JointOffset {
