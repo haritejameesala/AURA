@@ -3,7 +3,7 @@ from pydantic import BaseModel, Field
 
 Emotion = Literal["neutral", "happy", "curious", "concerned", "sad", "excited"]
 Expression = Literal["neutral", "happy", "angry", "sad", "surprised", "relaxed"]
-Gesture = Literal["none", "wave", "nod", "shakeHead", "explain", "point", "celebrate"]
+Gesture = Literal["none", "wave", "nod", "shakeHead", "explain", "point", "celebrate", "dance", "stop"]
 
 class ChatMessage(BaseModel):
     role: Literal["user", "assistant"]
