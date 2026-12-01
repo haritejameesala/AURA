@@ -62,6 +62,35 @@ def classify_avatar_action(text: str) -> str | None:
         return "point"
     return None
 
+LANGUAGE_ALIASES = {
+    "english": "English", "en": "English", "telugu": "Telugu", "తెలుగు": "Telugu", "te": "Telugu",
+    "hindi": "Hindi", "हिंदी": "Hindi", "hi": "Hindi", "tamil": "Tamil", "தமிழ்": "Tamil", "ta": "Tamil",
+    "kannada": "Kannada", "ಕನ್ನಡ": "Kannada", "kn": "Kannada", "malayalam": "Malayalam", "മലയാളം": "Malayalam", "ml": "Malayalam",
+}
+
+
+def resolve_language(requested: str, latest_user: str) -> str:
+    """Resolve an explicit language switch before asking the LLM to answer."""
+    value = (latest_user or "").strip().lower()
+    patterns = [
+        (r"(?:speak|talk|reply|answer|continue|switch)\s+(?:to|in)\s+(telugu|hindi|tamil|kannada|malayalam|english)", None),
+        (r"(?:తెలుగులో|తెలుగు లో)", "Telugu"),
+        (r"(?:हिंदी में|हिन्दी में)", "Hindi"),
+        (r"(?:தமிழில்)", "Tamil"),
+        (r"(?:ಕನ್ನಡದಲ್ಲಿ)", "Kannada"),
+        (r"(?:മലയാളത്തിൽ)", "Malayalam"),
+    ]
+    for pattern, fixed in patterns:
+        match = re.search(pattern, value, re.IGNORECASE)
+        if match:
+            candidate = fixed or match.group(1)
+            return LANGUAGE_ALIASES.get(candidate.lower(), candidate.title())
+    requested_value = (requested or "auto").strip()
+    if requested_value.lower() == "auto":
+        return "Auto"
+    return LANGUAGE_ALIASES.get(requested_value.lower(), requested_value[:40].title())
+
+
 def extract_json(raw: str) -> dict[str, Any]:
     text = raw.strip()
     if text.startswith("```"):
@@ -96,11 +125,17 @@ async def chat(payload: ChatRequest):
     recent = payload.messages[-24:]
     conversation = [{"role": item.role, "content": item.content} for item in recent]
     memories = list_memories(payload.session_id)
+    latest_user = next((item.content for item in reversed(recent) if item.role == "user"), "")
+    response_language = resolve_language(payload.language, latest_user)
     memory_context = "\nUser-approved memories (use only when relevant):\n" + "\n".join("- " + item["content"] for item in memories) if memories else ""
+    language_instruction = (
+        f"Respond in {response_language}." if response_language != "Auto"
+        else f"Language mode is Auto. Reply in the language of the user's latest message; the default is {settings.language}."
+    )
     system = (
         SYSTEM_PROMPT
         + f"\nPersonality direction: {payload.personality}.\n"
-        + f"Preferred response language: {settings.language} (unless the user uses another language)."
+        + f"Response language: {language_instruction}\n"
         + memory_context
     )
     body = {
@@ -127,26 +162,19 @@ async def chat(payload: ChatRequest):
 
         # Resolve explicit avatar commands deterministically: compact local
         # models can miss an action even when their conversational reply is valid.
-        latest_user = next((item.content for item in reversed(recent) if item.role == "user"), "")
         action = classify_avatar_action(latest_user)
         if action:
             plan.gesture = action
-        if action == "jump":
-            reply = "Okay, here goes!"
+        if action in {"jump", "dance", "celebrate"}:
             plan.emotion = "excited"
             plan.expression = "happy"
-            plan.delivery = "excited"
-        elif action == "dance":
-            reply = "Okay, let's dance! Put your song on and I'll groove along with you."
-            plan.emotion = "excited"
-            plan.expression = "happy"
-            plan.delivery = "playful"
+            if plan.delivery == "conversational":
+                plan.delivery = "playful"
         elif action == "stop":
-            reply = "Okay, I'll stop moving."
             plan.emotion = "neutral"
             plan.expression = "relaxed"
-        log.info("Chat completed (%d chars).", len(reply))
-        return ChatResponse(reply=reply, plan=plan, model=settings.ollama_model)
+        log.info("Chat completed (%d chars; language=%s).", len(reply), response_language)
+        return ChatResponse(reply=reply, plan=plan, model=settings.ollama_model, language=response_language)
     except httpx.ConnectError as exc:
         raise HTTPException(
             status_code=503,
