@@ -137,8 +137,6 @@ async def speech(payload: SpeechRequest):
     """Generate a local neural voice WAV; the browser handles playback and lip-sync."""
     from fastapi import Response
     from starlette.concurrency import run_in_threadpool
-    from .voice import synthesize_wav
-
     speed = {
         "gentle": 0.91,
         "empathetic": 0.92,
@@ -148,6 +146,7 @@ async def speech(payload: SpeechRequest):
         "conversational": 1.0,
     }[payload.delivery]
     try:
+        from .voice import synthesize_wav
         audio = await run_in_threadpool(synthesize_wav, payload.text, payload.voice, speed)
         return Response(content=audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})
     except RuntimeError as exc:
