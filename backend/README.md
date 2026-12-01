@@ -10,9 +10,9 @@ FastAPI bridge between the AURA browser client and a local Ollama model.
 ## Windows PowerShell setup
 ```powershell
 cd D:\other_than_downloads\AURA
-py -3.11 -m venv .venv
+py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r backend\requirements.txt
+python -m pip install -r backend\requirements.txt
 if (!(Test-Path backend\.env)) { Copy-Item backend\.env.example backend\.env }
 ollama pull qwen2.5:1.5b
 ```
@@ -46,7 +46,7 @@ The action-intent tests cover dance, stop, wave, celebration and unrelated chat 
 The chat API works without the neural voice package. To enable local neural speech, install the optional dependencies in the same virtual environment:
 
 ```powershell
-pip install -r backend\requirements-voice.txt
+python -m pip install -r backend\requirements-voice.txt
 ```
 
 Kokoro's phonemizer requires the eSpeak NG runtime on Windows. Install eSpeak NG from its official Windows release and ensure its executable is available on PATH, then restart the backend. The browser automatically uses its speech-synthesis fallback if the neural endpoint is unavailable.
@@ -60,3 +60,26 @@ Chat history is retained locally in this browser (last 40 messages) using localS
 AURA's browser client uses POST /api/speech/stream for Kokoro output. The endpoint emits newline-delimited JSON frames containing 24 kHz float32 PCM chunks. The client schedules each chunk through the Web Audio API as soon as it arrives, analyses the playback waveform for speaking animation, and can cancel queued audio when the user interrupts.
 
 The original POST /api/speech WAV endpoint remains available for diagnostics and external clients. If streaming TTS fails before the first audio frame, the browser falls back to speech synthesis. If a stream fails after playback has started, AURA reports the stream error rather than speaking the same reply twice.
+
+
+## Local offline speech recognition (optional)
+
+Install the local transcription stack in the active environment:
+
+```powershell
+python -m pip install -r backend\requirements-stt.txt
+```
+
+The first transcription downloads the Whisper model. The default is the base model on CPU with int8 quantization to keep VRAM available for the avatar and Ollama. Configure in backend/.env:
+
+```env
+AURA_STT_MODEL=base
+AURA_STT_DEVICE=cpu
+AURA_STT_COMPUTE=int8
+```
+
+The microphone button records locally in the browser and posts the recording to /api/transcribe. Audio is transcribed on this machine; no cloud speech API is used. The browser speech recognition remains a fallback if local STT is not installed.
+
+## Persistent companion memory
+
+AURA stores only explicit remember requests in backend/aura_memory.sqlite3. Memories are scoped to the browser session ID and added to the local model's system context when relevant. Say remember that ... to save a fact and forget everything to clear this session's saved memories. The API also exposes GET/POST/DELETE /api/memory for memory management. This SQLite file is local application data; back it up separately if you want to preserve it across reinstalls.
