@@ -205,7 +205,8 @@ export default function CompanionChat({
         }, 650);
         visemeTimersRef.current.push(timer);
       } else if (reaction?.placement === "after") {
-        window.setTimeout(() => playClosingVocalization(reaction.kind, reaction.intensity, speechLanguage), 250);
+        const timer = window.setTimeout(() => playClosingVocalization(reaction.kind, reaction.intensity, speechLanguage), 250);
+        visemeTimersRef.current.push(timer);
       }
       return;
     }
@@ -248,7 +249,8 @@ export default function CompanionChat({
         onEmotion("neutral");
         analyser.disconnect();
         if (reaction?.placement === "after") {
-          window.setTimeout(() => playClosingVocalization(reaction.kind, reaction.intensity, speechLanguage), 180);
+          const timer = window.setTimeout(() => playClosingVocalization(reaction.kind, reaction.intensity, speechLanguage), 180);
+          visemeTimersRef.current.push(timer);
         }
       };
       const measure = () => {
