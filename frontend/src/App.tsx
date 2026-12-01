@@ -8,6 +8,7 @@ import * as THREE from "three";
 
 import { MotionEngine, type ExternalPose } from "./engine/MotionEngine";
 import { BehaviourEngine } from "./engine/BehaviourEngine";
+import { BehaviourOrchestrator, type ConversationState, type CompanionEmotion } from "./engine/BehaviourOrchestrator";
 import "./App.css";
 
 type VRMType = any;
@@ -306,6 +307,7 @@ function VRMAvatar({
       if (rightEye) rightEyeBase.current = rightEye.rotation.clone();
       engineRef.current = new MotionEngine(vrm);
       behaviourRef.current = new BehaviourEngine();
+      orchestratorRef.current = new BehaviourOrchestrator();
       const box = new THREE.Box3().setFromObject(vrm.scene);
       const height = box.max.y - box.min.y;
       if (height > 0) vrm.scene.scale.setScalar(1.8 / height);
@@ -322,6 +324,7 @@ function VRMAvatar({
       engineRef.current?.stop();
       engineRef.current = null;
       behaviourRef.current = null;
+      orchestratorRef.current = null;
       if (loadedScene) scene.remove(loadedScene);
       localVrmRef.current = null;
       vrmRef.current = null;
@@ -337,6 +340,8 @@ function VRMAvatar({
     if (!vrm) return;
     engineRef.current?.update(delta);
     behaviourRef.current?.update(delta, eyeTarget.current);
+    const behaviourPose = orchestratorRef.current?.update(delta);
+    if (behaviourPose) engineRef.current?.setBehaviourPose(behaviourPose);
     const target = eyeTarget.current;
     if (leftEyeRef.current && leftEyeBase.current) {
       leftEyeRef.current.rotation.x = THREE.MathUtils.damp(leftEyeRef.current.rotation.x, leftEyeBase.current.x + target.x, 12, delta);
@@ -395,7 +400,10 @@ function App() {
   const engineRef = useRef<MotionEngine | null>(null);
   const eyeTarget = useRef<EyeTarget>({ x: 0, y: 0 });
   const behaviourRef = useRef<BehaviourEngine | null>(null);
+  const orchestratorRef = useRef<BehaviourOrchestrator | null>(null);
   const [autonomousEnabled, setAutonomousEnabled] = useState(true);
+  const [conversationState, setConversationState] = useState<ConversationState>("idle");
+  const [companionEmotion, setCompanionEmotion] = useState<CompanionEmotion>("neutral");
   const [activeExpression, setActiveExpression] = useState("neutral");
   const [activeEyeDirection, setActiveEyeDirection] = useState("Center");
   const [activeMotion, setActiveMotion] = useState("Idle");
@@ -426,6 +434,14 @@ function App() {
   useEffect(() => {
     behaviourRef.current?.setEnabled(autonomousEnabled);
   }, [autonomousEnabled]);
+
+  useEffect(() => {
+    orchestratorRef.current?.setConversationState(conversationState);
+  }, [conversationState]);
+
+  useEffect(() => {
+    orchestratorRef.current?.setEmotion(companionEmotion);
+  }, [companionEmotion]);
 
   useEffect(() => {
     if (!cameraEnabled) {
@@ -557,7 +573,22 @@ function App() {
           </section>
 
           <section className="control-section">
-            <div className="section-title"><span>04</span> FACIAL EXPRESSIONS</div>
+            <div className="section-title"><span>04</span> CONVERSATION BEHAVIOUR</div>
+            <p className="tracking-description">Drive AURA's body language from the current interaction state. These controls are ready to be connected to the chat and speech pipeline.</p>
+            <div className="small-button-row">
+              {(["idle", "listening", "thinking", "speaking"] as ConversationState[]).map((state) => (
+                <button key={state} className={conversationState === state ? "selected" : ""} onClick={() => setConversationState(state)}>{state}</button>
+              ))}
+            </div>
+            <div className="small-button-row">
+              {(["neutral", "happy", "curious", "concerned", "sad", "excited"] as CompanionEmotion[]).map((emotion) => (
+                <button key={emotion} className={companionEmotion === emotion ? "selected" : ""} onClick={() => setCompanionEmotion(emotion)}>{emotion}</button>
+              ))}
+            </div>
+          </section>
+
+          <section className="control-section">
+            <div className="section-title"><span>05</span> FACIAL EXPRESSIONS</div>
             <div className="small-button-row">
               {["neutral", "happy", "angry", "sad", "surprised", "relaxed"].map((name) => (
                 <button key={name} className={activeExpression === name ? "selected" : ""} onClick={() => setExpression(name)}>{name}</button>
@@ -566,7 +597,7 @@ function App() {
           </section>
 
           <section className="control-section">
-            <div className="section-title"><span>05</span> EYE DIRECTION</div>
+            <div className="section-title"><span>06</span> EYE DIRECTION</div>
             <div className="small-button-row">
               {["Left", "Right", "Up", "Down", "Center"].map((direction) => (
                 <button key={direction} className={activeEyeDirection === direction ? "selected" : ""} onClick={() => setEyeDirection(direction)}>{direction}</button>
