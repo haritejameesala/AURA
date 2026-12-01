@@ -31,3 +31,9 @@ class ChatResponse(BaseModel):
     reply: str
     plan: SpeechPlan
     model: str
+
+
+class SpeechRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=1800)
+    delivery: Literal["conversational", "gentle", "excited", "playful", "serious", "empathetic"] = "conversational"
+    voice: str = Field(default="af_heart", pattern=r"^af_(heart|bella|nicole|sarah|sky|aoede|jessica|kore|alloy)$")
