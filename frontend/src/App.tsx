@@ -61,7 +61,7 @@ function calculateHandRetargetPose(result: any, mirror: boolean): ExternalPose {
   return pose;
 }
 
-function calculateRetargetPose(points: NormalizedLandmark[], mirror: boolean, intelligent: boolean): ExternalPose {
+function calculateRetargetPose(points: NormalizedLandmark[], mirror: boolean, intelligent: boolean, frameAspect = 16 / 9): ExternalPose {
   const at = (index: number) => points[index];
   const visible = (index: number) => {
     const point = at(index);
@@ -80,22 +80,42 @@ function calculateRetargetPose(points: NormalizedLandmark[], mirror: boolean, in
   const leftWristIndex = mirror ? 16 : 15;
   const rightWristIndex = mirror ? 15 : 16;
 
-  const armAngle = (shoulder: NormalizedLandmark, elbow: NormalizedLandmark) =>
-    THREE.MathUtils.clamp(pointAngle(shoulder, elbow) + Math.PI / 2, -1.75, 1.75) * intensity;
-  const forearmAngle = (elbow: NormalizedLandmark, wrist: NormalizedLandmark) =>
-    THREE.MathUtils.clamp(pointAngle(elbow, wrist) + Math.PI / 2, -1.5, 1.5) * intensity;
+  // MediaPipe x/y are independently normalized. Convert x into the same
+  // pixel scale as y before calculating angles, otherwise a 16:9 webcam
+  // stretches horizontal motion and produces incorrect avatar joint angles.
+  const vector2D = (from: NormalizedLandmark, to: NormalizedLandmark) => new THREE.Vector2(
+    (to.x - from.x) * frameAspect,
+    -(to.y - from.y),
+  );
+  const signedAngle = (a: THREE.Vector2, b: THREE.Vector2) =>
+    Math.atan2(a.x * b.y - a.y * b.x, a.dot(b));
 
+  // The calibrated VRM rest axes differ by side: left upper-arm child points
+  // +X, right points -X. Map camera-space arm direction to those local axes.
+  // Down = -PI/2 on left and +PI/2 on right; horizontal = 0 on both.
   if (pairVisible(leftShoulderIndex, leftElbowIndex)) {
-    pose.leftUpperArm = [0, 0, armAngle(at(leftShoulderIndex), at(leftElbowIndex))];
+    const v = vector2D(at(leftShoulderIndex), at(leftElbowIndex));
+    const angle = Math.atan2(v.y, v.x);
+    pose.leftUpperArm = [0, 0, THREE.MathUtils.clamp(angle, -1.65, 1.65) * intensity];
   }
   if (pairVisible(rightShoulderIndex, rightElbowIndex)) {
-    pose.rightUpperArm = [0, 0, -armAngle(at(rightShoulderIndex), at(rightElbowIndex))];
+    const v = vector2D(at(rightShoulderIndex), at(rightElbowIndex));
+    const angle = Math.atan2(v.y, -v.x);
+    pose.rightUpperArm = [0, 0, THREE.MathUtils.clamp(angle, -1.65, 1.65) * intensity];
   }
-  if (pairVisible(leftElbowIndex, leftWristIndex)) {
-    pose.leftLowerArm = [0, 0, forearmAngle(at(leftElbowIndex), at(leftWristIndex))];
+
+  // Elbow flexion is the signed angle between the upper-arm and forearm
+  // vectors, not the forearm's absolute angle to the camera. A straight arm
+  // therefore maps to zero instead of an erroneous 90-180 degree bend.
+  if (pairVisible(leftShoulderIndex, leftElbowIndex) && pairVisible(leftElbowIndex, leftWristIndex)) {
+    const upper = vector2D(at(leftShoulderIndex), at(leftElbowIndex)).normalize();
+    const forearm = vector2D(at(leftElbowIndex), at(leftWristIndex)).normalize();
+    pose.leftLowerArm = [0, 0, THREE.MathUtils.clamp(signedAngle(upper, forearm), -1.45, 1.45) * intensity];
   }
-  if (pairVisible(rightElbowIndex, rightWristIndex)) {
-    pose.rightLowerArm = [0, 0, -forearmAngle(at(rightElbowIndex), at(rightWristIndex))];
+  if (pairVisible(rightShoulderIndex, rightElbowIndex) && pairVisible(rightElbowIndex, rightWristIndex)) {
+    const upper = vector2D(at(rightShoulderIndex), at(rightElbowIndex)).normalize();
+    const forearm = vector2D(at(rightElbowIndex), at(rightWristIndex)).normalize();
+    pose.rightLowerArm = [0, 0, -THREE.MathUtils.clamp(signedAngle(upper, forearm), -1.45, 1.45) * intensity];
   }
 
   // Torso needs only both shoulders and hips.
@@ -275,7 +295,10 @@ function PoseCamera({
             drawPose(points);
             onLandmarks(points);
             if (points) {
-              const bodyPose = calculateRetargetPose(points, settingsRef.current.mirror, settingsRef.current.intelligent);
+              const frameAspect = currentVideo.videoWidth > 0 && currentVideo.videoHeight > 0
+                ? currentVideo.videoWidth / currentVideo.videoHeight
+                : 16 / 9;
+              const bodyPose = calculateRetargetPose(points, settingsRef.current.mirror, settingsRef.current.intelligent, frameAspect);
               const handPose = calculateHandRetargetPose(handResult, settingsRef.current.mirror);
               engineRef.current?.setExternalPose({ ...bodyPose, ...handPose });
             } else {
