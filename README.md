@@ -5,12 +5,13 @@ AURA is a browser-based 3D companion built around a calibrated VRM avatar, natur
 ## Current development
 
 - **Avatar runtime:** React, Three.js, React Three Fiber and VRM.
-- **Motion:** hand-authored Motion Engine clips, idle dynamics, attention behaviour and semantic conversation gestures.
+- **Motion:** hand-authored Motion Engine clips, breathing and idle dynamics, conversation-aware gaze, listening nods and semantic gestures.
+- **Facial behaviour:** emotion-driven VRM expressions blend smoothly over time instead of switching abruptly; blink animation remains independently layered.
 - **Local AI brain:** FastAPI backend connected to Ollama; lightweight default model `qwen2.5:1.5b`.
 - **Conversation:** text chat, browser microphone input (Chrome SpeechRecognition where available), semantic emotion/expression/gesture plans and local chat-history persistence in browser storage.
-- **Neural voice:** optional local Kokoro TTS endpoint, WAV playback, audio-envelope-driven mouth opening and speaking body motion; browser speech synthesis remains the automatic fallback.
+- **Neural voice:** optional local Kokoro streaming TTS, browser speech fallback, audio-envelope-driven mouth movement and speaking-body motion.
 - **Motion commands:** wave, nod, head shake, explain, point, celebrate, dance, jump and stop.
-- **Still in development:** phoneme-accurate visemes, fully local streaming STT, generated natural-sounding laughter/gasps/sighs, true streaming TTS and cross-device long-term memory.
+- **Known limitations:** phoneme-to-viseme timing is approximate; vocal reactions use short browser-spoken phrases rather than generated non-verbal audio; non-English neural TTS depends on available system voices; memory is local to the backend session database.
 
 ## Run locally (Windows PowerShell)
 
@@ -28,7 +29,7 @@ Do not launch a second `ollama serve` if the service is already listening on por
 
 From the repository root:
 ```powershell
-py -3.11 -m venv .venv
+py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r backend\requirements.txt
 if (!(Test-Path backend\.env)) { Copy-Item backend\.env.example backend\.env }
