@@ -45,9 +45,13 @@ const motions: Record<string, Motion> = {
     { time: 0, pose: {} }, { time: 0.3, pose: { head: [0,-0.28,0], neck: [0,-0.1,0] } },
     { time: 0.65, pose: { head: [0,0.28,0], neck: [0,0.1,0] } }, { time: 1, pose: { head: [0,-0.18,0] } }, { time: 1.4, pose: {} },
   ]},
-  celebrate: { duration: 2.5, frames: [
-    { time: 0, pose: {} }, { time: 0.7, pose: { leftUpperArm: [0,0,1.9], rightUpperArm: [0,0,-1.9], leftLowerArm: [0,0,0.25], rightLowerArm: [0,0,-0.25], chest: [-0.08,0,0], head: [-0.08,0,0] } },
-    { time: 1.5, pose: { leftUpperArm: [0,0,1.75], rightUpperArm: [0,0,-1.75], leftLowerArm: [0,0,0.3], rightLowerArm: [0,0,-0.3], chest: [-0.08,0,0] } }, { time: 2.5, pose: {} },
+  celebrate: { duration: 3.0, frames: [
+    { time: 0, pose: { hips: [0,0,0], spine: [0,0,0], leftUpperLeg: [0,0,0], rightUpperLeg: [0,0,0] } },
+    { time: 0.42, pose: { leftUpperArm: [0.04,0,1.68], rightUpperArm: [-0.04,0,-1.68], leftLowerArm: [0.22,0,0.12], rightLowerArm: [0.22,0,-0.12], leftHand: [0,0,0.08], rightHand: [0,0,-0.08], spine: [-0.045,0,0], chest: [-0.10,0,0], upperChest: [-0.035,0,0], head: [-0.055,0,0], hips: [0.025,0,0.035], leftUpperLeg: [-0.08,0,0.025], rightUpperLeg: [-0.08,0,-0.025], leftLowerLeg: [0.34,0,0], rightLowerLeg: [0.30,0,0], leftFoot: [-0.12,0,0], rightFoot: [-0.10,0,0] } },
+    { time: 0.92, pose: { leftUpperArm: [0.02,0,1.82], rightUpperArm: [-0.02,0,-1.82], leftLowerArm: [0.30,0,0.16], rightLowerArm: [0.30,0,-0.16], spine: [0.025,0.035,0], chest: [0.045,0.025,0], upperChest: [0.02,0,0], head: [0.025,-0.025,0], hips: [-0.045,0.055,-0.045], leftUpperLeg: [0.10,0,-0.04], rightUpperLeg: [-0.08,0,0.04], leftLowerLeg: [0.12,0,0], rightLowerLeg: [0.42,0,0], leftFoot: [-0.04,0,0], rightFoot: [-0.18,0,0] } },
+    { time: 1.48, pose: { leftUpperArm: [0.04,0,1.72], rightUpperArm: [-0.04,0,-1.72], leftLowerArm: [0.24,0,0.12], rightLowerArm: [0.24,0,-0.12], spine: [-0.035,-0.035,0], chest: [-0.08,-0.025,0], upperChest: [-0.025,0,0], head: [-0.035,0.025,0], hips: [0.045,-0.055,0.045], leftUpperLeg: [-0.08,0,0.04], rightUpperLeg: [0.10,0,-0.04], leftLowerLeg: [0.40,0,0], rightLowerLeg: [0.12,0,0], leftFoot: [-0.17,0,0], rightFoot: [-0.04,0,0] } },
+    { time:  2.15, pose: { leftUpperArm: [0.02,0,1.42], rightUpperArm: [-0.02,0,-1.42], leftLowerArm: [0.18,0,0.08], rightLowerArm: [0.18,0,-0.08], spine: [0.015,0.015,0], chest: [0.035,0.015,0], head: [0.015,-0.015,0], hips: [-0.02,0.025,-0.02], leftUpperLeg: [0.035,0,-0.02], rightUpperLeg: [-0.035,0,0.02], leftLowerLeg: [0.22,0,0], rightLowerLeg: [0.18,0,0], leftFoot: [-0.07,0,0], rightFoot: [-0.06,0,0] } },
+    { time: 3.0, pose: {} },
   ]},
   stretch: { duration: 3, frames: [
     { time: 0, pose: {} }, { time: 1, pose: { leftUpperArm: [0,0,1.2], rightUpperArm: [0,0,-1.2], leftLowerArm: [0,0,0.15], rightLowerArm: [0,0,-0.15], chest: [-0.15,0,0] } },
