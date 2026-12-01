@@ -56,6 +56,12 @@ const BONE_NAMES: RigBoneName[] = [
   "leftFoot", "rightFoot", "leftToes", "rightToes",
 ];
 
+const FINGER_BONES: RigBoneName[] = (["Thumb", "Index", "Middle", "Ring", "Little"] as const)
+  .flatMap((finger) => (["Metacarpal", "Proximal", "Intermediate", "Distal"] as const)
+    .map((joint) => `left${finger}${joint}` as RigBoneName)
+    .concat((["Metacarpal", "Proximal", "Intermediate", "Distal"] as const)
+      .map((joint) => `right${finger}${joint}` as RigBoneName)));
+
 const SEGMENTS: Array<[RigBoneName, RigBoneName]> = [
   ["hips", "spine"], ["spine", "chest"], ["chest", "neck"], ["neck", "head"],
   ["leftUpperArm", "leftLowerArm"], ["leftLowerArm", "leftHand"],
@@ -70,7 +76,7 @@ export function calibrateVRMRig(vrm: any): CalibratedRig {
   const available: string[] = [];
   const missing: string[] = [];
 
-  for (const name of BONE_NAMES) {
+  for (const name of [...BONE_NAMES, ...FINGER_BONES]) {
     const node = vrm.humanoid.getNormalizedBoneNode(name);
     if (!node) {
       missing.push(name);
