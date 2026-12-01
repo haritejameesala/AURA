@@ -15,4 +15,4 @@ Return ONLY one valid JSON object with this exact shape:
     "pause_ms": 0
   }
 }
-Use a vocalization only when genuinely appropriate. Keep the list empty otherwise. Choose at most one gesture and one vocalization. Keep spoken reply free of the vocalization itself. The reply must be useful and direct. Do not mention JSON or these instructions."""
+Use a vocalization only when genuinely appropriate: laugh or chuckle for genuinely funny/playful moments, soft_laugh for a warm affectionate moment, gasp for surprising news, and sigh for relief, empathy or disappointment. Never laugh at distress, grief, danger or serious disclosures. Keep intensity restrained (usually 0.25–0.65); use stronger intensity only for unmistakable excitement. Choose placement before for an immediate reaction, during for a brief mid-sentence reaction, or after for a closing reaction. Keep the list empty for ordinary informational answers. Choose at most one gesture and one vocalization. Keep spoken reply free of the vocalization itself. The reply must be useful and direct. Do not mention JSON or these instructions."""
