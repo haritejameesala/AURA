@@ -21,12 +21,16 @@ export class BehaviourOrchestrator {
   private nod = 0;
   private nodVelocity = 0;
   private nextNod = 2.5;
+  private breathPhase = Math.random() * Math.PI * 2;
+  private idleSwayPhase = Math.random() * Math.PI * 2;
+  private settle = 0;
 
   setConversationState(state: ConversationState) {
     if (this.state === state) return;
     this.state = state;
     this.stateTime = 0;
     this.gestureTime = 0;
+    this.settle = 1;
     this.gesture = state === "speaking" ? 0.9 : state === "listening" ? 0.35 : 0;
     this.nextGesture = state === "speaking" ? 1.2 : 2.8;
     this.nextNod = 2.0 + Math.random() * 1.5;
@@ -53,6 +57,9 @@ export class BehaviourOrchestrator {
     const dt = Math.min(Math.max(delta, 0), 0.05);
     this.stateTime += dt;
     this.gestureTime += dt;
+    this.breathPhase += dt * 1.65;
+    this.idleSwayPhase += dt * 0.62;
+    this.settle = THREE.MathUtils.damp(this.settle, 0, 2.8, dt);
     this.speechEnvelope = THREE.MathUtils.damp(this.speechEnvelope, this.speechLevel, 10, dt);
 
     if (this.gestureTime >= this.nextGesture) {
@@ -84,20 +91,25 @@ export class BehaviourOrchestrator {
       this.emotion === "excited" ? -0.025 : 0;
     const speakingPulse = speaking * (0.5 + 0.5 * Math.sin(this.stateTime * 2.6));
     const listeningSettle = listening * Math.sin(this.stateTime * 0.8) * 0.008;
+    const breathing = Math.sin(this.breathPhase) * 0.009;
+    const breathLift = Math.max(0, Math.sin(this.breathPhase)) * 0.006;
+    const idleSway = this.state === "idle" ? Math.sin(this.idleSwayPhase) * 0.009 : 0;
+    const emotionalOpenness = this.emotion === "happy" || this.emotion === "excited" ? 1
+      : this.emotion === "sad" || this.emotion === "concerned" ? -1 : 0;
 
     return {
       head: [
-        -this.nod * 0.16 + emotionTilt + thinking * 0.075 + listeningSettle,
+        -this.nod * 0.16 + emotionTilt + thinking * 0.075 + listeningSettle + idleSway * 0.35,
         Math.sin(this.stateTime * (thinking ? 1.1 : 0.7)) * (thinking ? 0.025 : 0.008),
-        emotionTilt * 0.65 + thinking * 0.035
+        emotionTilt * 0.65 + thinking * 0.035 + idleSway * 0.55
       ],
-      neck: [-this.nod * 0.055 + thinking * 0.018, thinking * 0.012, 0],
+      neck: [-this.nod * 0.055 + thinking * 0.018, thinking * 0.012, idleSway * 0.2],
       chest: [
-        speaking * (0.012 + speech * 0.025) + listening * 0.012 - thinking * 0.018,
+        breathing + breathLift + speaking * (0.012 + speech * 0.025) + listening * 0.012 - thinking * 0.018,
         speaking * Math.sin(this.stateTime * 1.4) * 0.012,
-        0
+        idleSway * 0.35
       ],
-      upperChest: [speaking * (0.008 + speech * 0.018), 0, 0],
+      upperChest: [breathing * 0.6 + speaking * (0.008 + speech * 0.018), 0, 0],
       leftShoulder: [0, 0, side > 0 ? gesture * 0.035 : 0],
       rightShoulder: [0, 0, side < 0 ? -gesture * 0.035 : 0],
       leftUpperArm: [0, 0, side > 0 ? gesture * (0.28 + speakingPulse * 0.22) : gesture * 0.055],
@@ -106,8 +118,8 @@ export class BehaviourOrchestrator {
       rightLowerArm: [0, 0, side < 0 ? -gesture * (0.15 + speakingPulse * 0.08) : 0],
       leftHand: [0, 0, side > 0 ? gesture * 0.035 : 0],
       rightHand: [0, 0, side < 0 ? -gesture * 0.035 : 0],
-      spine: [thinking * 0.035 - listening * 0.012, 0, 0],
-      hips: [0, 0, listening * Math.sin(this.stateTime * 0.45) * 0.009]
+      spine: [thinking * 0.035 - listening * 0.012 + emotionalOpenness * 0.012 + this.settle * 0.018, 0, idleSway * 0.45],
+      hips: [0, 0, listening * Math.sin(this.stateTime * 0.45) * 0.009 + idleSway * 0.55]
     };
   }
 }
