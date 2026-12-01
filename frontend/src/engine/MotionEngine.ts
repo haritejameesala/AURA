@@ -84,6 +84,32 @@ const motions: Record<string, Motion> = {
     { time: 0, pose: {} }, { time: 0.3, pose: { head: [0.25,0,0], neck: [0.08,0,0] } },
     { time: 0.65, pose: { head: [-0.1,0,0], neck: [-0.04,0,0] } }, { time: 1, pose: { head: [0.16,0,0] } }, { time: 1.3, pose: {} },
   ]},
+  jump: { duration: 1.35, frames: [
+    { time: 0, pose: {} },
+    { time: 0.24, pose: {
+      spine: [0.10,0,0], chest: [0.06,0,0],
+      leftUpperLeg: [-0.18,0,0.025], rightUpperLeg: [-0.18,0,-0.025],
+      leftLowerLeg: [0.58,0,0], rightLowerLeg: [0.58,0,0],
+      leftUpperArm: [-0.12,0,0.62], rightUpperArm: [-0.12,0,-0.62],
+      leftLowerArm: [0.18,0,0.12], rightLowerArm: [0.18,0,-0.12],
+    } },
+    { time: 0.62, pose: {
+      spine: [-0.035,0,0], chest: [-0.025,0,0],
+      leftUpperLeg: [0.10,0,0.035], rightUpperLeg: [0.10,0,-0.035],
+      leftLowerLeg: [0.28,0,0], rightLowerLeg: [0.28,0,0],
+      leftUpperArm: [0.02,0,1.38], rightUpperArm: [0.02,0,-1.38],
+      leftLowerArm: [0.24,0,0.12], rightLowerArm: [0.24,0,-0.12],
+      head: [-0.04,0,0],
+    } },
+    { time: 0.94, pose: {
+      spine: [0.08,0,0], chest: [0.04,0,0],
+      leftUpperLeg: [-0.12,0,0.025], rightUpperLeg: [-0.12,0,-0.025],
+      leftLowerLeg: [0.66,0,0], rightLowerLeg: [0.66,0,0],
+      leftUpperArm: [0.02,0,1.02], rightUpperArm: [0.02,0,-1.02],
+      leftLowerArm: [0.20,0,0.08], rightLowerArm: [0.20,0,-0.08],
+    } },
+    { time: 1.35, pose: {} },
+  ]},
   shakeHead: { duration: 1.4, frames: [
     { time: 0, pose: {} }, { time: 0.3, pose: { head: [0,-0.28,0], neck: [0,-0.1,0] } },
     { time: 0.65, pose: { head: [0,0.28,0], neck: [0,0.1,0] } }, { time: 1, pose: { head: [0,-0.18,0] } }, { time: 1.4, pose: {} },
@@ -144,6 +170,8 @@ const relaxedPose: Pose = {
 
 export class MotionEngine {
   private bones = new Map<BoneName, THREE.Object3D>();
+  private avatarRoot: THREE.Object3D;
+  private rootBaseY = 0;
   private baseRotations = new Map<BoneName, THREE.Euler>();
   private rigDiagnostics = {
     available: [] as string[], missing: [] as string[],
@@ -176,6 +204,8 @@ export class MotionEngine {
   private attentionYaw = 0;
 
   constructor(vrm: any) {
+    this.avatarRoot = vrm.scene;
+    this.rootBaseY = vrm.scene.position.y;
     const rig = calibrateVRMRig(vrm);
     this.bones = rig.bones;
     this.baseRotations = rig.baseRotations;
@@ -241,6 +271,7 @@ export class MotionEngine {
     this.activeMotionName = "Idle";
     this.externalPose = null;
     this.smoothedExternalPose = {};
+    this.avatarRoot.position.y = this.rootBaseY;
   }
 
   private advanceMotion() {
@@ -362,6 +393,12 @@ export class MotionEngine {
   update(delta: number) {
     const dt = Math.min(Math.max(delta, 0), 0.05);
     const idlePose = this.updateIdleDynamics(dt);
+    if (this.activeMotionName === "jump" && this.activeMotion) {
+      const progress = THREE.MathUtils.clamp(this.elapsed / this.activeMotion.duration, 0, 1);
+      this.avatarRoot.position.y = this.rootBaseY + Math.sin(Math.PI * progress) * 0.28;
+    } else {
+      this.avatarRoot.position.y = THREE.MathUtils.damp(this.avatarRoot.position.y, this.rootBaseY, 9, dt);
+    }
 
     if (this.externalPose === null && this.activeMotion) {
       this.elapsed += dt;
