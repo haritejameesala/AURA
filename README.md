@@ -6,21 +6,23 @@ AURA is a browser-based 3D companion built around a calibrated VRM avatar, natur
 
 - **Avatar runtime:** React, Three.js, React Three Fiber and VRM.
 - **Motion:** hand-authored Motion Engine clips, idle dynamics, attention behaviour and semantic conversation gestures.
-- **Local AI brain:** FastAPI backend connected to Ollama; default model `llama3.1:8b`.
+- **Local AI brain:** FastAPI backend connected to Ollama; lightweight default model `qwen2.5:1.5b`.
 - **Conversation:** text chat, browser microphone input (where supported), semantic emotion/expression/gesture plans and browser speech output fallback.
 - **Not yet integrated:** neural expressive TTS, generated laughter/gasps/sighs, streaming audio, interruption/barge-in, phoneme-level lip sync and persistent memory. These are the next voice-engine milestones. Browser speech output is a temporary development fallback, not the final AURA voice.
 
 ## Run locally (Windows PowerShell)
 
-### 1. Start Ollama
+### 1. Ollama
 
-Install Ollama, then:
+Ollama normally runs as a Windows background service. Confirm the model is available:
 ```powershell
-ollama pull llama3.1:8b
-ollama serve
+ollama list
+ollama pull qwen2.5:1.5b
 ```
 
-### 2. Start the AURA API (second terminal)
+Do not launch a second `ollama serve` if the service is already listening on port 11434.
+
+### 2. Start the AURA API
 
 From the repository root:
 ```powershell
@@ -33,7 +35,7 @@ uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --reload
 
 API health: http://127.0.0.1:8000/health
 
-### 3. Start the frontend (third terminal)
+### 3. Start the frontend
 
 ```powershell
 cd frontend
