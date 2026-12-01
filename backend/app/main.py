@@ -108,7 +108,12 @@ async def chat(payload: ChatRequest):
         action = classify_avatar_action(latest_user)
         if action:
             plan.gesture = action
-        if action == "dance":
+        if action == "jump":
+            reply = "Okay, here goes!"
+            plan.emotion = "excited"
+            plan.expression = "happy"
+            plan.delivery = "excited"
+        elif action == "dance":
             reply = "Okay, let's dance! Put your song on and I'll groove along with you."
             plan.emotion = "excited"
             plan.expression = "happy"
