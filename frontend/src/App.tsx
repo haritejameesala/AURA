@@ -63,62 +63,69 @@ function calculateHandRetargetPose(result: any, mirror: boolean): ExternalPose {
 
 function calculateRetargetPose(points: NormalizedLandmark[], mirror: boolean, intelligent: boolean): ExternalPose {
   const at = (index: number) => points[index];
-  const usable = [7,8,11,12,13,14,15,16,23,24,25,26,27,28].every(
-    (i) => at(i) && (at(i).visibility ?? 1) > 0.35
-  );
-  if (!usable) return {};
-
-  // Landmarks are anatomical (left/right), independent of the preview's CSS mirror.
-  const leftShoulder = at(mirror ? 12 : 11);
-  const rightShoulder = at(mirror ? 11 : 12);
-  const leftElbow = at(mirror ? 14 : 13);
-  const rightElbow = at(mirror ? 13 : 14);
-  const leftWrist = at(mirror ? 16 : 15);
-  const rightWrist = at(mirror ? 15 : 16);
-
-  // Convert the camera-plane limb direction into normalized VRM arm roll.
-  // Offsets are relative to a relaxed, downward arm; smoothing happens in MotionEngine.
-  const armAngle = (shoulder: NormalizedLandmark, elbow: NormalizedLandmark) => {
-    const raw = pointAngle(shoulder, elbow);
-    return THREE.MathUtils.clamp(raw + Math.PI / 2, -1.75, 1.75);
+  const visible = (index: number) => {
+    const point = at(index);
+    return !!point && (point.visibility ?? 1) > 0.35;
   };
-  const forearmAngle = (elbow: NormalizedLandmark, wrist: NormalizedLandmark) => {
-    const raw = pointAngle(elbow, wrist);
-    return THREE.MathUtils.clamp(raw + Math.PI / 2, -1.5, 1.5);
-  };
-
+  const pairVisible = (a: number, b: number) => visible(a) && visible(b);
+  const pose: ExternalPose = {};
   const intensity = intelligent ? 0.72 : 1;
-  const leftArm = armAngle(leftShoulder, leftElbow) * intensity;
-  const rightArm = armAngle(rightShoulder, rightElbow) * intensity;
-  const leftForearm = forearmAngle(leftElbow, leftWrist) * intensity;
-  const rightForearm = forearmAngle(rightElbow, rightWrist) * intensity;
 
-  const shoulderMidX = (at(11).x + at(12).x) / 2;
-  const hipMidX = (at(23).x + at(24).x) / 2;
-  const shoulderMidY = (at(11).y + at(12).y) / 2;
-  const hipMidY = (at(23).y + at(24).y) / 2;
-  const torsoLean = THREE.MathUtils.clamp((shoulderMidX - hipMidX) * 2.2, -0.45, 0.45);
-  const torsoTilt = THREE.MathUtils.clamp((shoulderMidY - hipMidY - 0.12) * 1.2, -0.25, 0.25);
+  // Retarget each limb independently. A missing ankle, ear or opposite wrist
+  // must never suppress an otherwise visible shoulder-elbow-wrist chain.
+  const leftShoulderIndex = mirror ? 12 : 11;
+  const rightShoulderIndex = mirror ? 11 : 12;
+  const leftElbowIndex = mirror ? 14 : 13;
+  const rightElbowIndex = mirror ? 13 : 14;
+  const leftWristIndex = mirror ? 16 : 15;
+  const rightWristIndex = mirror ? 15 : 16;
 
-  const leftKnee = at(25), rightKnee = at(26)
-  const leftLeg = THREE.MathUtils.clamp((pointAngle(at(23), leftKnee) + Math.PI / 2) * 0.35, -0.55, 0.55);
-  const rightLeg = THREE.MathUtils.clamp((pointAngle(at(24), rightKnee) + Math.PI / 2) * 0.35, -0.55, 0.55);
-  const headTilt = THREE.MathUtils.clamp((at(7).y - at(8).y) * 1.5, -0.25, 0.25);
+  const armAngle = (shoulder: NormalizedLandmark, elbow: NormalizedLandmark) =>
+    THREE.MathUtils.clamp(pointAngle(shoulder, elbow) + Math.PI / 2, -1.75, 1.75) * intensity;
+  const forearmAngle = (elbow: NormalizedLandmark, wrist: NormalizedLandmark) =>
+    THREE.MathUtils.clamp(pointAngle(elbow, wrist) + Math.PI / 2, -1.5, 1.5) * intensity;
 
-  return {
-    leftUpperArm: [0, 0, leftArm],
-    rightUpperArm: [0, 0, -rightArm],
-    leftLowerArm: [0, 0, leftForearm],
-    rightLowerArm: [0, 0, -rightForearm],
-    chest: [torsoTilt, torsoLean * 0.35, 0],
-    spine: [torsoTilt * 0.35, torsoLean * 0.2, 0],
-    hips: [0, torsoLean * 0.18, 0],
-    leftUpperLeg: [leftLeg, 0, 0],
-    rightUpperLeg: [rightLeg, 0, 0],
-    head: [headTilt, -torsoLean * 0.15, 0],
-  };
+  if (pairVisible(leftShoulderIndex, leftElbowIndex)) {
+    pose.leftUpperArm = [0, 0, armAngle(at(leftShoulderIndex), at(leftElbowIndex))];
+  }
+  if (pairVisible(rightShoulderIndex, rightElbowIndex)) {
+    pose.rightUpperArm = [0, 0, -armAngle(at(rightShoulderIndex), at(rightElbowIndex))];
+  }
+  if (pairVisible(leftElbowIndex, leftWristIndex)) {
+    pose.leftLowerArm = [0, 0, forearmAngle(at(leftElbowIndex), at(leftWristIndex))];
+  }
+  if (pairVisible(rightElbowIndex, rightWristIndex)) {
+    pose.rightLowerArm = [0, 0, -forearmAngle(at(rightElbowIndex), at(rightWristIndex))];
+  }
+
+  // Torso needs only both shoulders and hips.
+  if ([11, 12, 23, 24].every(visible)) {
+    const shoulderMidX = (at(11).x + at(12).x) / 2;
+    const hipMidX = (at(23).x + at(24).x) / 2;
+    const shoulderMidY = (at(11).y + at(12).y) / 2;
+    const hipMidY = (at(23).y + at(24).y) / 2;
+    const torsoLean = THREE.MathUtils.clamp((shoulderMidX - hipMidX) * 2.2, -0.45, 0.45);
+    const torsoTilt = THREE.MathUtils.clamp((shoulderMidY - hipMidY - 0.12) * 1.2, -0.25, 0.25);
+    pose.chest = [torsoTilt, torsoLean * 0.35, 0];
+    pose.spine = [torsoTilt * 0.35, torsoLean * 0.2, 0];
+    pose.hips = [0, torsoLean * 0.18, 0];
+  }
+
+  // Track each leg independently so a cropped foot does not block arm tracking.
+  if (pairVisible(23, 25)) {
+    const leg = THREE.MathUtils.clamp((pointAngle(at(23), at(25)) + Math.PI / 2) * 0.35, -0.55, 0.55);
+    pose.leftUpperLeg = [leg, 0, 0];
+  }
+  if (pairVisible(24, 26)) {
+    const leg = THREE.MathUtils.clamp((pointAngle(at(24), at(26)) + Math.PI / 2) * 0.35, -0.55, 0.55);
+    pose.rightUpperLeg = [leg, 0, 0];
+  }
+  if (pairVisible(7, 8)) {
+    const headTilt = THREE.MathUtils.clamp((at(7).y - at(8).y) * 1.5, -0.25, 0.25);
+    pose.head = [headTilt, 0, 0];
+  }
+  return pose;
 }
-
 function PoseCamera({
   engineRef,
   onStatus,
