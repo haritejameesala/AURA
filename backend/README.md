@@ -54,3 +54,9 @@ Kokoro's phonemizer requires the eSpeak NG runtime on Windows. Install eSpeak NG
 The default voice is Kokoro's `af_heart` English voice. Speech is returned as WAV audio; the browser analyses the actual playback envelope to drive AURA's mouth-open expression and speaking body motion. This is amplitude-driven lip movement, not yet phoneme-perfect viseme alignment.
 
 Chat history is retained locally in this browser (last 40 messages) using localStorage. It is not uploaded as a permanent account memory.
+
+## Low-latency streaming speech
+
+AURA's browser client uses POST /api/speech/stream for Kokoro output. The endpoint emits newline-delimited JSON frames containing 24 kHz float32 PCM chunks. The client schedules each chunk through the Web Audio API as soon as it arrives, analyses the playback waveform for speaking animation, and can cancel queued audio when the user interrupts.
+
+The original POST /api/speech WAV endpoint remains available for diagnostics and external clients. If streaming TTS fails before the first audio frame, the browser falls back to speech synthesis. If a stream fails after playback has started, AURA reports the stream error rather than speaking the same reply twice.
