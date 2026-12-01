@@ -89,15 +89,15 @@ def resolve_language(requested: str, latest_user: str) -> str:
     if requested_value.lower() == "auto":
         # Script-based detection provides a reliable speech-language hint for
         # common Indic scripts without an extra model call.
-        script_hints = (
-            (r"[\\u0C00-\\u0C7F]", "Telugu"),
-            (r"[\\u0900-\\u097F]", "Hindi"),
-            (r"[\\u0B80-\\u0BFF]", "Tamil"),
-            (r"[\\u0C80-\\u0CFF]", "Kannada"),
-            (r"[\\u0D00-\\u0D7F]", "Malayalam"),
+        script_ranges = (
+            (0x0C00, 0x0C7F, "Telugu"),
+            (0x0900, 0x097F, "Hindi"),
+            (0x0B80, 0x0BFF, "Tamil"),
+            (0x0C80, 0x0CFF, "Kannada"),
+            (0x0D00, 0x0D7F, "Malayalam"),
         )
-        for pattern, language in script_hints:
-            if re.search(pattern, latest_user):
+        for lower, upper, language in script_ranges:
+            if any(lower <= ord(character) <= upper for character in latest_user):
                 return language
         return "Auto"
     return LANGUAGE_ALIASES.get(requested_value.lower(), requested_value[:40].title())
