@@ -235,5 +235,5 @@ button { -webkit-tap-highlight-color: transparent; }
 .music-level span { display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#6f83d9,#62dfbb);transition:width .08s linear; }
 .music-reactive audio { display:none; }
 @media(max-width:760px) {
-  .music-reactive { left:10px;bottom:calc(57% + 18px);width:min(280px,calc(100% - 20px)); }
+  .music-reactive { left:10px;top:112px;bottom:auto;width:min(280px,calc(100% - 20px)); }
 }
