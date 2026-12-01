@@ -130,6 +130,7 @@ export default function CompanionChat({
   };
 
   const speak = async (text: string, delivery: Reply["plan"]["delivery"]) => {
+    let streamStarted = false;
     if (!voiceEnabled) {
       onConversationState("idle");
       return;
@@ -220,6 +221,7 @@ export default function CompanionChat({
           nextStart = startAt + audioBuffer.duration;
           if (!receivedAudio) {
             receivedAudio = true;
+            streamStarted = true;
             onConversationState("speaking");
             measure();
           }
@@ -235,8 +237,9 @@ export default function CompanionChat({
     } catch (error) {
       if ((error as Error).name === "AbortError") return;
       const reason = error instanceof Error ? error.message : "unknown audio error";
-      setStatus("Voice fallback · " + reason.slice(0, 72));
-      browserSpeak(text, delivery);
+      setStatus("Voice stream error · " + reason.slice(0, 72));
+      if (!streamStarted) browserSpeak(text, delivery);
+      else onConversationState("idle");
     }
   };
 
