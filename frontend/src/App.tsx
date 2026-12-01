@@ -1,0 +1,581 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { OrbitControls } from "@react-three/drei";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { VRMLoaderPlugin } from "@pixiv/three-vrm";
+import { FilesetResolver, PoseLandmarker, type NormalizedLandmark } from "@mediapipe/tasks-vision";
+import * as THREE from "three";
+
+import { MotionEngine, type ExternalPose } from "./engine/MotionEngine";
+import { BehaviourEngine } from "./engine/BehaviourEngine";
+import "./App.css";
+
+type VRMType = any;
+type EyeTarget = { x: number; y: number };
+
+const POSE_CONNECTIONS: [number, number][] = [
+  [11,12],[11,13],[13,15],[12,14],[14,16],
+  [11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],
+  [15,17],[15,19],[15,21],[16,18],[16,20],[16,22],
+];
+
+function pointAngle(a: NormalizedLandmark, b: NormalizedLandmark) {
+  return Math.atan2(b.y - a.y, b.x - a.x);
+}
+
+function calculateRetargetPose(points: NormalizedLandmark[], mirror: boolean, intelligent: boolean): ExternalPose {
+  const at = (index: number) => points[index];
+  const usable = [7,8,11,12,13,14,15,16,23,24,25,26,27,28].every(
+    (i) => at(i) && (at(i).visibility ?? 1) > 0.35
+  );
+  if (!usable) return {};
+
+  // Landmarks are anatomical (left/right), independent of the preview's CSS mirror.
+  const leftShoulder = at(mirror ? 12 : 11);
+  const rightShoulder = at(mirror ? 11 : 12);
+  const leftElbow = at(mirror ? 14 : 13);
+  const rightElbow = at(mirror ? 13 : 14);
+  const leftWrist = at(mirror ? 16 : 15);
+  const rightWrist = at(mirror ? 15 : 16);
+
+  // Convert the camera-plane limb direction into normalized VRM arm roll.
+  // Offsets are relative to a relaxed, downward arm; smoothing happens in MotionEngine.
+  const armAngle = (shoulder: NormalizedLandmark, elbow: NormalizedLandmark) => {
+    const raw = pointAngle(shoulder, elbow);
+    return THREE.MathUtils.clamp(raw + Math.PI / 2, -1.75, 1.75);
+  };
+  const forearmAngle = (elbow: NormalizedLandmark, wrist: NormalizedLandmark) => {
+    const raw = pointAngle(elbow, wrist);
+    return THREE.MathUtils.clamp(raw + Math.PI / 2, -1.5, 1.5);
+  };
+
+  const intensity = intelligent ? 0.72 : 1;
+  const leftArm = armAngle(leftShoulder, leftElbow) * intensity;
+  const rightArm = armAngle(rightShoulder, rightElbow) * intensity;
+  const leftForearm = forearmAngle(leftElbow, leftWrist) * intensity;
+  const rightForearm = forearmAngle(rightElbow, rightWrist) * intensity;
+
+  const shoulderMidX = (at(11).x + at(12).x) / 2;
+  const hipMidX = (at(23).x + at(24).x) / 2;
+  const shoulderMidY = (at(11).y + at(12).y) / 2;
+  const hipMidY = (at(23).y + at(24).y) / 2;
+  const torsoLean = THREE.MathUtils.clamp((shoulderMidX - hipMidX) * 2.2, -0.45, 0.45);
+  const torsoTilt = THREE.MathUtils.clamp((shoulderMidY - hipMidY - 0.12) * 1.2, -0.25, 0.25);
+
+  const leftKnee = at(25), rightKnee = at(26)
+  const leftLeg = THREE.MathUtils.clamp((pointAngle(at(23), leftKnee) + Math.PI / 2) * 0.35, -0.55, 0.55);
+  const rightLeg = THREE.MathUtils.clamp((pointAngle(at(24), rightKnee) + Math.PI / 2) * 0.35, -0.55, 0.55);
+  const headTilt = THREE.MathUtils.clamp((at(7).y - at(8).y) * 1.5, -0.25, 0.25);
+
+  return {
+    leftUpperArm: [0, 0, leftArm],
+    rightUpperArm: [0, 0, -rightArm],
+    leftLowerArm: [0, 0, leftForearm],
+    rightLowerArm: [0, 0, -rightForearm],
+    chest: [torsoTilt, torsoLean * 0.35, 0],
+    spine: [torsoTilt * 0.35, torsoLean * 0.2, 0],
+    hips: [0, torsoLean * 0.18, 0],
+    leftUpperLeg: [leftLeg, 0, 0],
+    rightUpperLeg: [rightLeg, 0, 0],
+    head: [headTilt, -torsoLean * 0.15, 0],
+  };
+}
+
+function PoseCamera({
+  engineRef,
+  onStatus,
+  onLandmarks,
+  onError,
+  mirror,
+  intelligent,
+  enabled,
+}: {
+  engineRef: React.MutableRefObject<MotionEngine | null>;
+  onStatus: (value: string) => void;
+  onLandmarks: (points: NormalizedLandmark[] | null) => void;
+  onError: (value: string) => void;
+  mirror: boolean;
+  intelligent: boolean;
+  enabled: boolean;
+}) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const landmarkerRef = useRef<PoseLandmarker | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const rafRef = useRef<number>(0);
+  const lastVideoTimeRef = useRef(-1);
+  const settingsRef = useRef({ mirror, intelligent });
+  settingsRef.current = { mirror, intelligent };
+
+  const drawPose = useCallback((points: NormalizedLandmark[] | null) => {
+    const canvas = canvasRef.current;
+    const video = videoRef.current;
+    if (!canvas || !video) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const width = video.videoWidth || 640;
+    const height = video.videoHeight || 480;
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    ctx.clearRect(0, 0, width, height);
+    if (!points) return;
+    ctx.lineWidth = Math.max(2, width / 320);
+    ctx.strokeStyle = "#73e7c0";
+    ctx.fillStyle = "#d8fff2";
+    for (const [a, b] of POSE_CONNECTIONS) {
+      const p1 = points[a], p2 = points[b];
+      if (!p1 || !p2 || (p1.visibility ?? 1) < 0.35 || (p2.visibility ?? 1) < 0.35) continue;
+      ctx.beginPath();
+      ctx.moveTo(p1.x * width, p1.y * height);
+      ctx.lineTo(p2.x * width, p2.y * height);
+      ctx.stroke();
+    }
+    for (const index of [11,12,13,14,15,16,23,24,25,26,27,28]) {
+      const p = points[index];
+      if (!p || (p.visibility ?? 1) < 0.35) continue;
+      ctx.beginPath();
+      ctx.arc(p.x * width, p.y * height, Math.max(3, width / 150), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+
+    const start = async () => {
+      try {
+        onStatus("Requesting camera");
+        if (!navigator.mediaDevices?.getUserMedia) {
+          throw new Error("Camera access requires HTTPS or localhost and a supported browser.");
+        }
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
+        });
+        if (cancelled) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        streamRef.current = stream;
+        const video = videoRef.current;
+        if (!video) throw new Error("Camera preview element is unavailable.");
+        video.srcObject = stream;
+        await video.play();
+
+        onStatus("Loading pose model");
+        const vision = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm"
+        );
+        const options = {
+          baseOptions: {
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
+          },
+          runningMode: "VIDEO" as const,
+          numPoses: 1,
+          minPoseDetectionConfidence: 0.55,
+          minPosePresenceConfidence: 0.55,
+          minTrackingConfidence: 0.55,
+        };
+        let landmarker: PoseLandmarker;
+        try {
+          landmarker = await PoseLandmarker.createFromOptions(vision, {
+            ...options,
+            baseOptions: { ...options.baseOptions, delegate: "GPU" },
+          });
+        } catch (gpuError) {
+          console.warn("MediaPipe GPU delegate unavailable; using CPU.", gpuError);
+          landmarker = await PoseLandmarker.createFromOptions(vision, {
+            ...options,
+            baseOptions: { ...options.baseOptions, delegate: "CPU" },
+          });
+        }
+        if (cancelled) {
+          landmarker.close();
+          return;
+        }
+        landmarkerRef.current = landmarker;
+        onStatus("Tracking");
+        const loop = () => {
+          if (cancelled) return;
+          const currentVideo = videoRef.current;
+          const detector = landmarkerRef.current;
+          if (currentVideo && detector && currentVideo.readyState >= 2 && currentVideo.currentTime !== lastVideoTimeRef.current) {
+            lastVideoTimeRef.current = currentVideo.currentTime;
+            const result = detector.detectForVideo(currentVideo, performance.now());
+            const points = result.landmarks?.[0] ?? null;
+            drawPose(points);
+            onLandmarks(points);
+            if (points) {
+              engineRef.current?.setExternalPose(
+                calculateRetargetPose(points, settingsRef.current.mirror, settingsRef.current.intelligent)
+              );
+            } else {
+              engineRef.current?.setExternalPose({});
+            }
+          }
+          rafRef.current = requestAnimationFrame(loop);
+        };
+        loop();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Unable to start camera tracking.";
+        onError(message);
+        onStatus("Camera unavailable");
+      }
+    };
+    void start();
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafRef.current);
+      landmarkerRef.current?.close();
+      landmarkerRef.current = null;
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+      if (videoRef.current) videoRef.current.srcObject = null;
+      engineRef.current?.setExternalPose(null);
+      onLandmarks(null);
+    };
+  }, [enabled, engineRef, onError, onLandmarks, onStatus, drawPose]);
+
+  // Retarget again when the selected interpretation mode changes, without restarting the camera.
+  useEffect(() => {
+    const points = (window as any).__auraLastPose as NormalizedLandmark[] | undefined;
+    if (points) {
+      engineRef.current?.setExternalPose(calculateRetargetPose(points, mirror, intelligent));
+    }
+  }, [mirror, intelligent, engineRef]);
+
+  return (
+    <div className="camera-panel">
+      <div className="camera-heading"><span className="camera-live-dot" /> LIVE BODY TRACKING</div>
+      <div className="camera-feed">
+        <video ref={videoRef} playsInline muted />
+        <canvas ref={canvasRef} />
+        {!enabled && <div className="camera-placeholder">Camera is off</div>}
+      </div>
+    </div>
+  );
+}
+
+function VRMAvatar({
+  vrmRef,
+  engineRef,
+  eyeTarget,
+  behaviourRef,
+  onReady,
+}: {
+  vrmRef: React.MutableRefObject<VRMType>;
+  engineRef: React.MutableRefObject<MotionEngine | null>;
+  eyeTarget: React.MutableRefObject<EyeTarget>;
+  behaviourRef: React.MutableRefObject<BehaviourEngine | null>;
+  onReady: () => void;
+}) {
+  const { scene } = useThree();
+  const localVrmRef = useRef<VRMType>(null);
+  const leftEyeRef = useRef<THREE.Object3D | null>(null);
+  const rightEyeRef = useRef<THREE.Object3D | null>(null);
+  const leftEyeBase = useRef<THREE.Euler | null>(null);
+  const rightEyeBase = useRef<THREE.Euler | null>(null);
+  const blinkTimer = useRef(0);
+  const blinkDuration = useRef(0);
+  const blinkActive = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    let loadedScene: THREE.Group | null = null;
+    const loader = new GLTFLoader();
+    loader.register((parser) => new VRMLoaderPlugin(parser));
+    loader.load("/models/test-avatar.vrm", (gltf) => {
+      if (cancelled) return;
+      const vrm = gltf.userData.vrm;
+      if (!vrm) {
+        console.error("VRM metadata not found.");
+        return;
+      }
+      localVrmRef.current = vrm;
+      vrmRef.current = vrm;
+      loadedScene = vrm.scene;
+      const leftEye = vrm.humanoid.getNormalizedBoneNode("leftEye");
+      const rightEye = vrm.humanoid.getNormalizedBoneNode("rightEye");
+      leftEyeRef.current = leftEye ?? null;
+      rightEyeRef.current = rightEye ?? null;
+      if (leftEye) leftEyeBase.current = leftEye.rotation.clone();
+      if (rightEye) rightEyeBase.current = rightEye.rotation.clone();
+      engineRef.current = new MotionEngine(vrm);
+      behaviourRef.current = new BehaviourEngine();
+      const box = new THREE.Box3().setFromObject(vrm.scene);
+      const height = box.max.y - box.min.y;
+      if (height > 0) vrm.scene.scale.setScalar(1.8 / height);
+      const updatedBox = new THREE.Box3().setFromObject(vrm.scene);
+      vrm.scene.position.y -= updatedBox.min.y + 1.1;
+      vrm.scene.traverse((object: any) => { object.frustumCulled = false; });
+      scene.add(vrm.scene);
+      onReady();
+      console.log("AURA avatar loaded with live motion retargeting.");
+    }, undefined, (error) => console.error("VRM loading failed:", error));
+
+    return () => {
+      cancelled = true;
+      engineRef.current?.stop();
+      engineRef.current = null;
+      behaviourRef.current = null;
+      if (loadedScene) scene.remove(loadedScene);
+      localVrmRef.current = null;
+      vrmRef.current = null;
+      leftEyeRef.current = null;
+      rightEyeRef.current = null;
+      leftEyeBase.current = null;
+      rightEyeBase.current = null;
+    };
+  }, [scene, vrmRef, engineRef, behaviourRef, onReady]);
+
+  useFrame((_, delta) => {
+    const vrm = localVrmRef.current;
+    if (!vrm) return;
+    engineRef.current?.update(delta);
+    behaviourRef.current?.update(delta, eyeTarget.current);
+    const target = eyeTarget.current;
+    if (leftEyeRef.current && leftEyeBase.current) {
+      leftEyeRef.current.rotation.x = THREE.MathUtils.damp(leftEyeRef.current.rotation.x, leftEyeBase.current.x + target.x, 12, delta);
+      leftEyeRef.current.rotation.y = THREE.MathUtils.damp(leftEyeRef.current.rotation.y, leftEyeBase.current.y + target.y, 12, delta);
+    }
+    if (rightEyeRef.current && rightEyeBase.current) {
+      rightEyeRef.current.rotation.x = THREE.MathUtils.damp(rightEyeRef.current.rotation.x, rightEyeBase.current.x + target.x, 12, delta);
+      rightEyeRef.current.rotation.y = THREE.MathUtils.damp(rightEyeRef.current.rotation.y, rightEyeBase.current.y + target.y, 12, delta);
+    }
+    const manager = vrm.expressionManager;
+    blinkTimer.current += delta;
+    if (!blinkActive.current && blinkTimer.current > 3.5 + Math.random() * 2) {
+      blinkActive.current = true;
+      blinkDuration.current = 0;
+      blinkTimer.current = 0;
+    }
+    if (blinkActive.current) {
+      blinkDuration.current += delta;
+      const progress = blinkDuration.current / 0.16;
+      manager.setValue("blink", Math.sin(Math.min(progress, 1) * Math.PI));
+      if (progress >= 1) {
+        blinkActive.current = false;
+        manager.setValue("blink", 0);
+      }
+    }
+    vrm.update(delta);
+  });
+  return null;
+}
+
+function Studio({
+  vrmRef, engineRef, eyeTarget, behaviourRef, onReady,
+}: {
+  vrmRef: React.MutableRefObject<VRMType>;
+  engineRef: React.MutableRefObject<MotionEngine | null>;
+  eyeTarget: React.MutableRefObject<EyeTarget>;
+  behaviourRef: React.MutableRefObject<BehaviourEngine | null>;
+  onReady: () => void;
+}) {
+  return <>
+    <color attach="background" args={["#10131d"]} />
+    <ambientLight intensity={1.2} />
+    <directionalLight position={[4, 7, 5]} intensity={2} castShadow />
+    <pointLight position={[-4, 3, -3]} intensity={30} color="#718cff" />
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.1, 0]} receiveShadow>
+      <planeGeometry args={[30, 30]} />
+      <meshStandardMaterial color="#252a38" roughness={0.8} />
+    </mesh>
+    <VRMAvatar vrmRef={vrmRef} engineRef={engineRef} eyeTarget={eyeTarget} behaviourRef={behaviourRef} onReady={onReady} />
+    <OrbitControls enablePan={false} minDistance={2} maxDistance={9} target={[0, 0.3, 0]} />
+  </>;
+}
+
+function App() {
+  const vrmRef = useRef<VRMType>(null);
+  const engineRef = useRef<MotionEngine | null>(null);
+  const eyeTarget = useRef<EyeTarget>({ x: 0, y: 0 });
+  const behaviourRef = useRef<BehaviourEngine | null>(null);
+  const [autonomousEnabled, setAutonomousEnabled] = useState(true);
+  const [activeExpression, setActiveExpression] = useState("neutral");
+  const [activeEyeDirection, setActiveEyeDirection] = useState("Center");
+  const [activeMotion, setActiveMotion] = useState("Idle");
+  const [avatarReady, setAvatarReady] = useState(false);
+  const [cameraEnabled, setCameraEnabled] = useState(false);
+  const [cameraStatus, setCameraStatus] = useState("Camera off");
+  const [cameraError, setCameraError] = useState("");
+  const [trackingMode, setTrackingMode] = useState<"mirror" | "dance">("mirror");
+  const [swapSides, setSwapSides] = useState(false);
+  const [landmarkCount, setLandmarkCount] = useState(0);
+
+  const handleReady = useCallback(() => setAvatarReady(true), []);
+  const handleStatus = useCallback((value: string) => setCameraStatus(value), []);
+  const handleError = useCallback((value: string) => setCameraError(value), []);
+  const handleLandmarks = useCallback((points: NormalizedLandmark[] | null) => {
+    (window as any).__auraLastPose = points ?? null;
+    setLandmarkCount(points?.filter((p) => (p.visibility ?? 1) > 0.35).length ?? 0);
+  }, []);
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      const engine = engineRef.current;
+      if (engine) setActiveMotion(engine.status);
+    }, 200);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    behaviourRef.current?.setEnabled(autonomousEnabled);
+  }, [autonomousEnabled]);
+
+  useEffect(() => {
+    if (!cameraEnabled) {
+      engineRef.current?.setExternalPose(null);
+      setCameraStatus("Camera off");
+      setCameraError("");
+    }
+  }, [cameraEnabled]);
+
+  function setExpression(name: string) {
+    const manager = vrmRef.current?.expressionManager;
+    if (!manager) return;
+    ["neutral", "happy", "angry", "sad", "surprised", "relaxed"].forEach((expression) => manager.setValue(expression, 0));
+    manager.setValue(name, 1);
+    setActiveExpression(name);
+  }
+  function setEyeDirection(direction: string) {
+    setAutonomousEnabled(false);
+    const directions: Record<string, EyeTarget> = {
+      Center: { x: 0, y: 0 }, Left: { x: 0, y: 0.25 }, Right: { x: 0, y: -0.25 },
+      Up: { x: -0.15, y: 0 }, Down: { x: 0.15, y: 0 },
+    };
+    eyeTarget.current = directions[direction];
+    setActiveEyeDirection(direction);
+  }
+  function playMotion(name: string) {
+    if (!engineRef.current) return;
+    engineRef.current.play(name);
+    setActiveMotion(engineRef.current.status);
+  }
+  function playGreeting() {
+    if (!engineRef.current) return;
+    if (cameraEnabled) setCameraEnabled(false);
+    setExpression("happy");
+    engineRef.current.playSequence(["wave", "nod"]);
+    setActiveMotion("Greeting");
+  }
+  function playCelebration() {
+    if (!engineRef.current) return;
+    if (cameraEnabled) setCameraEnabled(false);
+    setExpression("happy");
+    engineRef.current.playSequence(["celebrate", "dance"]);
+    setActiveMotion("Celebrating");
+  }
+  function stopMotion() {
+    engineRef.current?.stop();
+    setActiveMotion("Idle");
+  }
+
+  return (
+    <main className="aura-app">
+      <header className="topbar">
+        <div className="brand"><span className="brand-icon">✦</span><span>AURA</span></div>
+        <div className="status"><span className="status-dot" />{avatarReady ? "COMPANION ONLINE" : "LOADING AVATAR"}</div>
+        <button className="settings-button">Settings</button>
+      </header>
+
+      <section className="studio">
+        <Canvas shadows camera={{ position: [0, 1.2, 4], fov: 40 }}>
+          <Studio vrmRef={vrmRef} engineRef={engineRef} eyeTarget={eyeTarget} behaviourRef={behaviourRef} onReady={handleReady} />
+        </Canvas>
+
+        <div className="welcome">
+          <p className="eyebrow">YOUR PERSONAL AI COMPANION</p>
+          <h1>AURA</h1>
+          <p>Your world. Your companion. Your connection.</p>
+        </div>
+        <div className="avatar-label"><span className="status-dot" />{avatarReady ? "Avatar ready" : "Loading..."}</div>
+
+        <div className="control-dock">
+          <section className="control-section">
+            <div className="section-title"><span>01</span> MOTION ENGINE</div>
+            <div className="motion-status"><span className="status-dot" />{activeMotion.replace(/([A-Z])/g, " $1")}</div>
+            <div className="motion-grid">
+              <button onClick={playGreeting}><span>👋</span>Greeting</button>
+              <button onClick={() => playMotion("wave")}><span>✋</span>Wave</button>
+              <button onClick={() => playMotion("raiseLeft")}><span>↖</span>Left hand</button>
+              <button onClick={() => playMotion("raiseRight")}><span>↗</span>Right hand</button>
+              <button onClick={() => playMotion("point")}><span>☝</span>Point</button>
+              <button onClick={() => playMotion("nod")}><span>↕</span>Nod</button>
+              <button onClick={() => playMotion("shakeHead")}><span>↔</span>Shake head</button>
+              <button onClick={() => playMotion("stretch")}><span>🙆</span>Stretch</button>
+              <button onClick={playCelebration}><span>🎉</span>Celebrate + dance</button>
+              <button className="stop-button" onClick={stopMotion}><span>■</span>STOP</button>
+            </div>
+          </section>
+
+          <section className="control-section">
+            <div className="section-title"><span>02</span> LIVE MOTION CAPTURE</div>
+            <div className="tracking-description">Track your body locally and retarget movement to AURA.</div>
+            <div className="small-button-row tracking-modes">
+              <button className={trackingMode === "mirror" ? "selected" : ""} onClick={() => setTrackingMode("mirror")}>Exact Mirror</button>
+              <button className={trackingMode === "dance" ? "selected" : ""} onClick={() => setTrackingMode("dance")}>Intelligent Co-Dance</button>
+            </div>
+            <label className="toggle-line">
+              <input type="checkbox" checked={swapSides} onChange={(e) => setSwapSides(e.target.checked)} />
+              Swap left / right
+            </label>
+            <div className="camera-actions">
+              {!cameraEnabled
+                ? <button className="camera-start" onClick={() => { setCameraError(""); setCameraEnabled(true); }}>Enable camera & track</button>
+                : <button className="camera-stop" onClick={() => setCameraEnabled(false)}>Stop camera</button>}
+              <span className="camera-status-text">{cameraStatus}</span>
+            </div>
+            {cameraError && <div className="camera-error">{cameraError}</div>}
+            {cameraEnabled && <div className="tracking-count">{landmarkCount}/33 landmarks visible</div>}
+            <PoseCamera
+              engineRef={engineRef}
+              enabled={cameraEnabled}
+              mirror={swapSides}
+              intelligent={trackingMode === "dance"}
+              onStatus={handleStatus}
+              onLandmarks={handleLandmarks}
+              onError={handleError}
+            />
+          </section>
+
+          <section className="control-section">
+            <div className="section-title"><span>03</span> AUTONOMOUS BEHAVIOUR</div>
+            <label className="toggle-line">
+              <input type="checkbox" checked={autonomousEnabled}
+                onChange={(event) => setAutonomousEnabled(event.target.checked)} />
+              Enable natural attention behaviour
+            </label>
+            <p className="tracking-description">
+              AURA gently shifts its gaze between the user, nearby space and a neutral resting focus.
+              This is the first behaviour layer; it does not use the camera unless tracking is enabled.
+            </p>
+          </section>
+
+          <section className="control-section">
+            <div className="section-title"><span>04</span> FACIAL EXPRESSIONS</div>
+            <div className="small-button-row">
+              {["neutral", "happy", "angry", "sad", "surprised", "relaxed"].map((name) => (
+                <button key={name} className={activeExpression === name ? "selected" : ""} onClick={() => setExpression(name)}>{name}</button>
+              ))}
+            </div>
+          </section>
+
+          <section className="control-section">
+            <div className="section-title"><span>05</span> EYE DIRECTION</div>
+            <div className="small-button-row">
+              {["Left", "Right", "Up", "Down", "Center"].map((direction) => (
+                <button key={direction} className={activeEyeDirection === direction ? "selected" : ""} onClick={() => setEyeDirection(direction)}>{direction}</button>
+              ))}
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+  );
+}
+export default App;
