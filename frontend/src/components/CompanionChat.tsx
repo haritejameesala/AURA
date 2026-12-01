@@ -221,19 +221,6 @@ export default function CompanionChat({
           audioBuffer.copyToChannel(floatSamples, 0);
           const source = context.createBufferSource();
           source.buffer = audioBuffer;
-          const phonemeText = (packet.phonemes || "").toLowerCase().replace(/[^a-zæɑɒɔəɛɜɪiʊuʌʃʒŋθð]/g, "");
-          if (phonemeText) {
-            const visemes = Array.from(phonemeText).map(char =>
-              "aæɑɒʌ".includes(char) ? "aa" : "iɪeɛ".includes(char) ? "ee" :
-              "oɔ".includes(char) ? "oh" : "uʊ".includes(char) ? "ou" :
-              "mnbp".includes(char) ? "sil" : "ih"
-            );
-            const step = Math.max(28, audioBuffer.duration * 1000 / visemes.length);
-            visemes.forEach((viseme, index) => {
-              const timer = window.setTimeout(() => onViseme(viseme), index * step);
-              visemeTimersRef.current.push(timer);
-            });
-          }
           source.connect(analyser);
           streamSourcesRef.current.add(source);
           activeSources += 1;
@@ -243,6 +230,20 @@ export default function CompanionChat({
             finishIfReady();
           };
           const startAt = Math.max(nextStart, context.currentTime + 0.025);
+          const phonemeText = (packet.phonemes || "").toLowerCase().replace(/[^a-zæɑɒɔəɛɜɪiʊuʌʃʒŋθð]/g, "");
+          if (phonemeText) {
+            const visemes = Array.from(phonemeText).map(char =>
+              "aæɑɒʌ".includes(char) ? "aa" : "iɪeɛ".includes(char) ? "ee" :
+              "oɔ".includes(char) ? "oh" : "uʊ".includes(char) ? "ou" :
+              "mnbp".includes(char) ? "sil" : "ih"
+            );
+            const step = Math.max(28, audioBuffer.duration * 1000 / visemes.length);
+            const lead = Math.max(0, (startAt - context.currentTime) * 1000);
+            visemes.forEach((viseme, index) => {
+              const timer = window.setTimeout(() => onViseme(viseme), lead + index * step);
+              visemeTimersRef.current.push(timer);
+            });
+          }
           source.start(startAt);
           nextStart = startAt + audioBuffer.duration;
           if (!receivedAudio) {
