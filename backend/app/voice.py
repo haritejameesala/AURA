@@ -9,10 +9,9 @@ from functools import lru_cache
 from io import BytesIO
 from threading import Lock
 
-import numpy as np
-import soundfile as sf
 
 _pipeline_lock = Lock()
+_inference_lock = Lock()
 
 
 @lru_cache(maxsize=1)
@@ -29,12 +28,18 @@ def _load_pipeline():
 
 def synthesize_wav(text: str, voice: str = "af_heart", speed: float = 1.0) -> bytes:
     """Synthesize English speech into a WAV byte buffer at Kokoro's 24 kHz rate."""
+    try:
+        import numpy as np
+        import soundfile as sf
+    except ImportError as exc:
+        raise RuntimeError("Install backend/requirements-voice.txt to enable neural speech.") from exc
     pipeline = _load_pipeline()
     chunks: list[np.ndarray] = []
-    for _, _, audio in pipeline(text, voice=voice, speed=speed):
-        if audio is not None:
-            chunk = audio.detach().cpu().numpy() if hasattr(audio, "detach") else np.asarray(audio)
-            chunks.append(np.asarray(chunk, dtype=np.float32).reshape(-1))
+    with _inference_lock:
+        for _, _, audio in pipeline(text, voice=voice, speed=speed):
+            if audio is not None:
+                chunk = audio.detach().cpu().numpy() if hasattr(audio, "detach") else np.asarray(audio)
+                chunks.append(np.asarray(chunk, dtype=np.float32).reshape(-1))
     if not chunks:
         raise RuntimeError("The voice engine produced no audio.")
     samples = np.concatenate(chunks)
