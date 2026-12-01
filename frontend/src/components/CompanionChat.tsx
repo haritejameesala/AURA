@@ -46,6 +46,7 @@ export default function CompanionChat({
   const requestRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
   const speechTimerRef = useRef<number | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   messagesRef.current = messages;
 
   useEffect(() => {
@@ -61,6 +62,7 @@ export default function CompanionChat({
       requestRef.current?.abort();
       if (speechTimerRef.current !== null) window.clearTimeout(speechTimerRef.current);
       window.speechSynthesis?.cancel();
+      audioRef.current?.pause();
       recognitionRef.current?.stop?.();
       onSpeechLevel(0);
       onConversationState("idle");
@@ -71,8 +73,8 @@ export default function CompanionChat({
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messages, busy]);
 
-  const speak = (text: string, delivery: Reply["plan"]["delivery"]) => {
-    if (!voiceEnabled || !("speechSynthesis" in window)) {
+  const browserSpeak = (text: string, delivery: Reply["plan"]["delivery"]) => {
+    if (!("speechSynthesis" in window)) {
       onConversationState("idle");
       return;
     }
@@ -86,13 +88,10 @@ export default function CompanionChat({
     utterance.rate = delivery === "gentle" || delivery === "empathetic" ? 0.91
       : delivery === "excited" ? 1.08 : delivery === "playful" ? 1.02 : 0.98;
     utterance.pitch = delivery === "playful" || delivery === "excited" ? 1.12 : 1.04;
-    utterance.onstart = () => {
-      onConversationState("speaking");
-      onSpeechLevel(0.55);
-    };
+    utterance.onstart = () => onConversationState("speaking");
     utterance.onboundary = (event) => {
       const remaining = Math.max(0, text.length - (event.charIndex || 0));
-      onSpeechLevel(Math.min(1, 0.25 + remaining / Math.max(1, text.length) * 0.5));
+      onSpeechLevel(Math.min(1, 0.2 + remaining / Math.max(1, text.length) * 0.65));
     };
     utterance.onend = () => {
       onSpeechLevel(0);
@@ -104,6 +103,74 @@ export default function CompanionChat({
       onConversationState("idle");
     };
     window.speechSynthesis.speak(utterance);
+  };
+
+  const speak = async (text: string, delivery: Reply["plan"]["delivery"]) => {
+    if (!voiceEnabled) {
+      onConversationState("idle");
+      return;
+    }
+    try {
+      const response = await fetch(`${API}/api/speech`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, delivery, voice: "af_heart" }),
+      });
+      if (!response.ok) throw new Error("Local neural voice unavailable");
+      const blob = await response.blob();
+      if (!mountedRef.current) return;
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audioRef.current = audio;
+      const AudioContextCtor = window.AudioContext || (window as any).webkitAudioContext;
+      let context: AudioContext | null = null;
+      let analyser: AnalyserNode | null = null;
+      let source: MediaElementAudioSourceNode | null = null;
+      let frame = 0;
+      const finish = () => {
+        cancelAnimationFrame(frame);
+        onSpeechLevel(0);
+        onConversationState("idle");
+        onEmotion("neutral");
+        if (context) void context.close();
+        URL.revokeObjectURL(url);
+        if (audioRef.current === audio) audioRef.current = null;
+      };
+      audio.onended = finish;
+      audio.onerror = finish;
+      if (AudioContextCtor) {
+        context = new AudioContextCtor();
+        analyser = context.createAnalyser();
+        analyser.fftSize = 512;
+        source = context.createMediaElementSource(audio);
+        source.connect(analyser);
+        analyser.connect(context.destination);
+        const samples = new Uint8Array(analyser.fftSize);
+        const measure = () => {
+          if (!analyser || audio.paused || audio.ended) return;
+          analyser.getByteTimeDomainData(samples);
+          let energy = 0;
+          for (const sample of samples) {
+            const normalized = (sample - 128) / 128;
+            energy += normalized * normalized;
+          }
+          const rms = Math.sqrt(energy / samples.length);
+          onSpeechLevel(Math.min(1, Math.max(0, (rms - 0.012) * 5.5)));
+          frame = requestAnimationFrame(measure);
+        };
+        audio.onplay = () => {
+          onConversationState("speaking");
+          void context?.resume();
+          measure();
+        };
+      } else {
+        audio.onplay = () => onConversationState("speaking");
+      }
+      await audio.play();
+    } catch {
+      // Keep AURA usable on machines where Kokoro is not installed yet.
+      browserSpeak(text, delivery);
+    }
   };
 
   const send = async (raw: string) => {
@@ -214,6 +281,8 @@ export default function CompanionChat({
 
   const stopSpeaking = () => {
     window.speechSynthesis?.cancel();
+    audioRef.current?.pause();
+    audioRef.current = null;
     if (speechTimerRef.current !== null) window.clearTimeout(speechTimerRef.current);
     speechTimerRef.current = null;
     requestRef.current?.abort();
@@ -245,7 +314,7 @@ export default function CompanionChat({
         <input value={draft} onChange={e => setDraft(e.target.value)} placeholder={listening ? "Listening…" : "Message AURA…"} disabled={busy} />
         <button type="submit" className="chat-send" disabled={busy || !draft.trim()}>↑</button>
       </form>
-      <div className="chat-footnote">Local Qwen · Browser voice output (temporary)</div>
+      <div className="chat-footnote">Local Qwen · Kokoro neural voice with browser fallback</div>
     </aside>
   );
 }
