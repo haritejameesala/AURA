@@ -562,6 +562,7 @@ function App() {
               <button onClick={() => playMotion("raiseLeft")}><span>↖</span>Left hand</button>
               <button onClick={() => playMotion("raiseRight")}><span>↗</span>Right hand</button>
               <button onClick={() => playMotion("point")}><span>☝</span>Point</button>
+              <button onClick={() => playMotion("explain")}><span>🤲</span>Explain</button>
               <button onClick={() => playMotion("nod")}><span>↕</span>Nod</button>
               <button onClick={() => playMotion("shakeHead")}><span>↔</span>Shake head</button>
               <button onClick={() => playMotion("stretch")}><span>🙆</span>Stretch</button>
