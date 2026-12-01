@@ -142,3 +142,52 @@ button { -webkit-tap-highlight-color: transparent; }
   .avatar-label { top: 63px; right: 10px; }
   .control-dock { max-height: 55%; }
 }
+
+/* AURA conversation surface */
+.aura-chat {
+  position: absolute; z-index: 6; right: 22px; bottom: 20px; width: min(370px, calc(100% - 390px));
+  height: min(490px, calc(100% - 40px)); min-height: 320px; display: flex; flex-direction: column;
+  overflow: hidden; border: 1px solid rgba(143, 162, 216, .25); border-radius: 19px;
+  background: linear-gradient(155deg, rgba(17, 24, 40, .94), rgba(10, 15, 27, .94));
+  box-shadow: 0 22px 70px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.04); backdrop-filter: blur(24px);
+}
+.aura-chat-head { min-height: 66px; display:flex; align-items:center; justify-content:space-between; gap:10px; padding: 12px 15px; border-bottom:1px solid rgba(142,160,210,.14); }
+.aura-chat-title { display:flex; align-items:center; gap:10px; min-width:0; }
+.chat-orb { width:34px;height:34px;display:grid;place-items:center;border-radius:12px;background:linear-gradient(145deg,#8fa9ff,#5367a8);color:white;font-size:18px;box-shadow:0 5px 20px #718cff33; }
+.aura-chat-title strong { display:block;color:#eef2ff;font:700 12px Manrope,sans-serif;letter-spacing:.03em; }
+.aura-chat-title small { display:block;margin-top:4px;color:#91a2c5;font-size:9px; }
+.chat-head-actions { display:flex;gap:6px; }
+.chat-icon { width:29px;height:29px;border:1px solid #8496c533;border-radius:9px;background:#718cff12;color:#b8c8ed;cursor:pointer; }
+.chat-icon.active { color:#a8f1d7;border-color:#61dcb555; }
+.aura-chat-messages { flex:1;min-height:0;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin;scrollbar-color:#47577e transparent; }
+.chat-message { max-width:91%;padding:10px 12px;border:1px solid rgba(142,160,210,.13);border-radius:12px;background:rgba(99,119,176,.10); }
+.chat-message.user { align-self:flex-end;background:rgba(91,119,194,.2);border-color:rgba(139,163,245,.22); }
+.chat-message.assistant { align-self:flex-start; }
+.chat-speaker { color:#9fb4f4;font-size:8px;font-weight:800;letter-spacing:.16em; }
+.chat-message p { margin:5px 0 0;color:#dce4f7;font-size:11px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere; }
+.chat-thinking { display:flex;align-items:center;gap:5px;padding:8px;color:#9eafd0; }
+.chat-thinking span { width:5px;height:5px;border-radius:50%;background:#a5b8ff;animation:chatPulse .9s infinite alternate; }
+.chat-thinking span:nth-child(2){animation-delay:.2s}.chat-thinking span:nth-child(3){animation-delay:.4s}
+.chat-thinking small { margin-left:5px;font-size:9px; }
+@keyframes chatPulse { to { opacity:.25;transform:translateY(-3px); } }
+.chat-error { margin:0 12px 8px;padding:8px 10px;border:1px solid #814657;border-radius:8px;background:#782d3f33;color:#ffb7c3;font-size:9px;line-height:1.4; }
+.aura-chat-compose { display:flex;align-items:center;gap:7px;padding:10px 11px;border-top:1px solid rgba(142,160,210,.14); }
+.aura-chat-compose input { flex:1;min-width:0;height:37px;padding:0 11px;border:1px solid rgba(138,158,211,.2);border-radius:10px;outline:none;background:rgba(4,8,16,.5);color:#eef2ff;font-size:10px; }
+.aura-chat-compose input:focus { border-color:rgba(151,174,255,.6); }
+.aura-chat-compose input::placeholder { color:#7786a6; }
+.chat-mic,.chat-send { width:36px;height:36px;flex:0 0 36px;border:1px solid rgba(138,158,211,.22);border-radius:10px;background:rgba(91,111,164,.15);color:#cbd7f3;cursor:pointer; }
+.chat-mic.listening { color:#fff;background:#a53d58;border-color:#e77b96;animation:chatPulse .65s infinite alternate; }
+.chat-send { border-color:#8499e866;background:linear-gradient(135deg,#6179c1,#485d9c);font-size:19px;font-weight:700; }
+.chat-send:disabled { opacity:.4;cursor:not-allowed; }
+.chat-footnote { padding:0 13px 9px;color:#7484a4;font-size:8px;letter-spacing:.04em; }
+@media (max-width: 760px) {
+  .aura-chat { left:10px;right:10px;bottom:calc(57% + 20px);width:auto;height:clamp(210px,28%,290px);min-height:190px;border-radius:15px; }
+  .aura-chat-head { min-height:52px;padding:8px 11px; }
+  .aura-chat-messages { padding:9px;gap:8px; }
+  .chat-message { padding:7px 9px; }
+  .chat-message p { font-size:10px; }
+  .aura-chat-compose { padding:7px 9px; }
+}
+@media (max-width: 420px) {
+  .aura-chat { bottom:calc(55% + 18px);height:clamp(190px,27%,250px); }
+}
