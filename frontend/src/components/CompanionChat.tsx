@@ -306,6 +306,12 @@ export default function CompanionChat({
             streamStarted = true;
             onConversationState("speaking");
             measure();
+            if (reaction?.placement === "during") {
+              const timer = window.setTimeout(() => {
+                void playVocalization(reaction.kind, reaction.intensity, speechLanguage);
+              }, 650);
+              visemeTimersRef.current.push(timer);
+            }
           }
         }
       }
