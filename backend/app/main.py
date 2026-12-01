@@ -3,6 +3,8 @@ import logging
 from typing import Any
 import re
 import importlib.util
+import time
+from threading import Thread
 import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,6 +16,22 @@ logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("aura")
 
 app = FastAPI(title="AURA Companion API", version="0.1.0")
+
+
+def _warm_neural_voice() -> None:
+    if importlib.util.find_spec("kokoro") is None or importlib.util.find_spec("soundfile") is None:
+        return
+    try:
+        from .voice import warm_voice
+        warm_voice()
+        log.info("Kokoro voice warmed and ready.")
+    except Exception:
+        log.exception("Kokoro warm-up failed; voice will initialize on first request.")
+
+
+@app.on_event("startup")
+async def start_voice_warmup():
+    Thread(target=_warm_neural_voice, name="aura-voice-warmup", daemon=True).start()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(settings.allowed_origins),
@@ -85,8 +103,8 @@ async def chat(payload: ChatRequest):
         "messages": [{"role": "system", "content": system}, *conversation],
         "stream": False,
         "format": "json",
-        "options": {"temperature": 0.78, "top_p": 0.9, "num_ctx": 8192},
-        "keep_alive": "10m",
+        "options": {"temperature": 0.72, "top_p": 0.88, "num_ctx": 4096, "num_predict": 192},
+        "keep_alive": "-1",
     }
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=5.0)) as client:
@@ -122,6 +140,7 @@ async def chat(payload: ChatRequest):
             reply = "Okay, I'll stop moving."
             plan.emotion = "neutral"
             plan.expression = "relaxed"
+        log.info("Chat completed (%d chars).", len(reply))
         return ChatResponse(reply=reply, plan=plan, model=settings.ollama_model)
     except httpx.ConnectError as exc:
         raise HTTPException(
