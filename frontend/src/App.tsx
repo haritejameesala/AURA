@@ -100,7 +100,7 @@ function calculateRetargetPose(points: NormalizedLandmark[], mirror: boolean, in
   }
   if (pairVisible(rightShoulderIndex, rightElbowIndex)) {
     const v = vector2D(at(rightShoulderIndex), at(rightElbowIndex));
-    const angle = Math.atan2(v.y, -v.x);
+    const angle = Math.atan2(-v.y, -v.x);
     pose.rightUpperArm = [0, 0, THREE.MathUtils.clamp(angle, -1.65, 1.65) * intensity];
   }
 
