@@ -9,6 +9,11 @@ class ChatMessage(BaseModel):
     role: Literal["user", "assistant"]
     content: str = Field(min_length=1, max_length=12000)
 
+class MemoryCreateRequest(BaseModel):
+    session_id: str = Field(default="aura-browser-session", min_length=1, max_length=120)
+    content: str = Field(min_length=1, max_length=500)
+
+
 class ChatRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=32)
     session_id: str = Field(default="default", min_length=1, max_length=120)
