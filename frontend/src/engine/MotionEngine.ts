@@ -99,6 +99,8 @@ export class MotionEngine {
   private nextMicroGesture = 5.5;
   private gestureElapsed = 0;
   private microGesture = 0;
+  private behaviourPose: Pose = {};
+  private smoothedBehaviourPose: Pose = {};
 
   constructor(vrm: any) {
     const boneNames = [
@@ -122,6 +124,10 @@ export class MotionEngine {
       }
     }
     console.log("AURA Motion Engine initialized:", Array.from(this.bones.keys()));
+  }
+
+  setBehaviourPose(pose: Pose) {
+    this.behaviourPose = pose;
   }
 
   get status() { return this.externalPose ? "Live Mirror" : this.activeMotionName; }
@@ -288,6 +294,8 @@ export class MotionEngine {
       ...Object.keys(idlePose),
       ...Object.keys(actionPose),
       ...Object.keys(this.smoothedExternalPose),
+      ...Object.keys(this.behaviourPose),
+      ...Object.keys(this.smoothedBehaviourPose),
     ]);
 
     for (const name of allBones) {
@@ -297,10 +305,19 @@ export class MotionEngine {
 
       const rest = relaxedPose[name] ?? [0, 0, 0];
       const idle = idlePose[name] ?? [0, 0, 0];
+      const desiredBehaviour = this.behaviourPose[name] ?? [0, 0, 0];
+      const previousBehaviour = this.smoothedBehaviourPose[name] ?? [0, 0, 0];
+      const behaviourAlpha = 1 - Math.exp(-dt * 5.5);
+      const smoothedBehaviour: Rotation = [
+        THREE.MathUtils.lerp(previousBehaviour[0], desiredBehaviour[0], behaviourAlpha),
+        THREE.MathUtils.lerp(previousBehaviour[1], desiredBehaviour[1], behaviourAlpha),
+        THREE.MathUtils.lerp(previousBehaviour[2], desiredBehaviour[2], behaviourAlpha),
+      ];
+      this.smoothedBehaviourPose[name] = smoothedBehaviour;
       let offset: Rotation = [
-        rest[0] + idle[0],
-        rest[1] + idle[1],
-        rest[2] + idle[2],
+        rest[0] + idle[0] + smoothedBehaviour[0],
+        rest[1] + idle[1] + smoothedBehaviour[1],
+        rest[2] + idle[2] + smoothedBehaviour[2],
       ];
 
       if (this.externalPose !== null && actionPose[name]) {
