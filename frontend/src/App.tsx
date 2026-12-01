@@ -517,7 +517,7 @@ function Studio({
       <meshStandardMaterial color="#252a38" roughness={0.8} />
     </mesh>
     <VRMAvatar vrmRef={vrmRef} engineRef={engineRef} eyeTarget={eyeTarget} behaviourRef={behaviourRef} orchestratorRef={orchestratorRef} onReady={onReady} />
-    <OrbitControls enablePan={false} minDistance={2} maxDistance={9} target={[0, 0.3, 0]} />
+    <OrbitControls enablePan={false} minDistance={3.2} maxDistance={9} target={[0, -0.15, 0]} />
   </>;
 }
 
@@ -682,7 +682,7 @@ function App() {
       </header>
 
       <section className="studio">
-        <Canvas shadows camera={{ position: [0, 1.2, 4], fov: 40 }}>
+        <Canvas shadows camera={{ position: [0, 0.72, 5.5], fov: 42 }}>
           <Studio vrmRef={vrmRef} engineRef={engineRef} eyeTarget={eyeTarget} behaviourRef={behaviourRef} orchestratorRef={orchestratorRef} onReady={handleReady} />
         </Canvas>
 
