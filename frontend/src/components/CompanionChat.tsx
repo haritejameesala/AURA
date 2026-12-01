@@ -13,7 +13,7 @@ type Reply = {
     expression: Expression;
     gesture: Gesture;
     delivery: "conversational" | "gentle" | "excited" | "playful" | "serious" | "empathetic";
-    vocalizations: { kind: string; intensity: number; placement: string }[];
+    vocalizations: { kind: "laugh" | "chuckle" | "gasp" | "sigh" | "soft_laugh" | "none"; intensity: number; placement: "before" | "during" | "after" }[];
     pause_ms: number;
   };
 };
@@ -156,16 +156,47 @@ export default function CompanionChat({
     window.speechSynthesis.speak(utterance);
   };
 
-  const speak = async (text: string, delivery: Reply["plan"]["delivery"], speechLanguage = language) => {
+  const playVocalization = (kind: Reply["plan"]["vocalizations"][number]["kind"], intensity: number, speechLanguage: string) => new Promise<void>(resolve => {
+    if (kind === "none" || !("speechSynthesis" in window)) { resolve(); return; }
+    const phrases: Record<string, string> = { laugh: "Ha ha ha!", chuckle: "Heh!", soft_laugh: "Hehe.", gasp: "Oh!", sigh: "Ahh..." };
+    const utterance = new SpeechSynthesisUtterance(phrases[kind] || "");
+    const locales: Record<string, string> = { Telugu: "te-IN", Hindi: "hi-IN", Tamil: "ta-IN", Kannada: "kn-IN", Malayalam: "ml-IN", English: "en-IN" };
+    const locale = locales[speechLanguage] || "en-IN";
+    const voices = window.speechSynthesis.getVoices();
+    const voice = voices.find(item => item.lang.toLowerCase().startsWith(locale.slice(0, 2)));
+    if (voice) utterance.voice = voice;
+    utterance.lang = voice?.lang || locale;
+    utterance.rate = kind === "gasp" ? 1.08 : kind === "sigh" ? 0.82 : 0.94;
+    utterance.pitch = kind === "laugh" || kind === "soft_laugh" ? 1.2 : 1.04;
+    utterance.volume = Math.max(0.25, Math.min(1, intensity));
+    utterance.onstart = () => onConversationState("speaking");
+    utterance.onend = () => resolve();
+    utterance.onerror = () => resolve();
+    window.speechSynthesis.speak(utterance);
+  });
+
+  const speak = async (
+    text: string,
+    delivery: Reply["plan"]["delivery"],
+    speechLanguage = language,
+    vocalizations: Reply["plan"]["vocalizations"] = [],
+  ) => {
     let streamStarted = false;
     if (!voiceEnabled) {
       onConversationState("idle");
       return;
     }
+    const reaction = vocalizations.find(item => item.kind !== "none");
+    if (reaction?.placement === "before") {
+      await playVocalization(reaction.kind, reaction.intensity, speechLanguage);
+    }
     if (speechLanguage !== "auto" && speechLanguage !== "English") {
       // Kokoro is configured for English. Use an installed matching system voice
       // for other languages instead of sending unsupported text to the English pipeline.
       browserSpeak(text, delivery, speechLanguage);
+      if (reaction?.placement === "after") {
+        window.setTimeout(() => { void playVocalization(reaction.kind, reaction.intensity, speechLanguage); }, 250);
+      }
       return;
     }
     try {
@@ -206,6 +237,9 @@ export default function CompanionChat({
         onConversationState("idle");
         onEmotion("neutral");
         analyser.disconnect();
+        if (reaction?.placement === "after") {
+          window.setTimeout(() => { void playVocalization(reaction.kind, reaction.intensity, speechLanguage); }, 180);
+        }
       };
       const measure = () => {
         if (finished) return;
@@ -366,7 +400,7 @@ export default function CompanionChat({
       if (speechTimerRef.current !== null) window.clearTimeout(speechTimerRef.current);
       speechTimerRef.current = window.setTimeout(() => {
         speechTimerRef.current = null;
-        if (mountedRef.current) speak(data.reply, data.plan?.delivery || "conversational", data.language || language);
+        if (mountedRef.current) speak(data.reply, data.plan?.delivery || "conversational", data.language || language, data.plan?.vocalizations || []);
       }, delay);
     } catch (err) {
       if ((err as Error).name !== "AbortError") {
