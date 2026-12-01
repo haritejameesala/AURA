@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { calibrateVRMRig, constrainJointOffset, getJointResponse } from "./RigCalibration";
 
 type BoneName = string;
 type Rotation = [number, number, number];
@@ -83,6 +84,7 @@ const relaxedPose: Pose = {
 export class MotionEngine {
   private bones = new Map<BoneName, THREE.Object3D>();
   private baseRotations = new Map<BoneName, THREE.Euler>();
+  private rigDiagnostics = { available: [] as string[], missing: [] as string[], segmentLengths: {} as Record<string, number> };
   private sequence: string[] = [];
   private sequenceIndex = 0;
   private elapsed = 0;
@@ -107,27 +109,15 @@ export class MotionEngine {
   private attentionYaw = 0;
 
   constructor(vrm: any) {
-    const boneNames = [
-      "hips","spine","chest","upperChest","neck","head",
-      "leftShoulder","rightShoulder","leftUpperArm","rightUpperArm",
-      "leftLowerArm","rightLowerArm","leftHand","rightHand",
-      "leftUpperLeg","rightUpperLeg","leftLowerLeg","rightLowerLeg",
-      "leftFoot","rightFoot","leftToes","rightToes",
-      "leftThumbMetacarpal","leftThumbProximal","leftThumbDistal",
-      "leftIndexProximal","leftIndexIntermediate","leftIndexDistal",
-      "leftMiddleProximal","leftMiddleIntermediate","leftMiddleDistal",
-      "rightThumbMetacarpal","rightThumbProximal","rightThumbDistal",
-      "rightIndexProximal","rightIndexIntermediate","rightIndexDistal",
-      "rightMiddleProximal","rightMiddleIntermediate","rightMiddleDistal",
-    ];
-    for (const name of boneNames) {
-      const bone = vrm.humanoid.getNormalizedBoneNode(name);
-      if (bone) {
-        this.bones.set(name, bone);
-        this.baseRotations.set(name, bone.rotation.clone());
-      }
-    }
-    console.log("AURA Motion Engine initialized:", Array.from(this.bones.keys()));
+    const rig = calibrateVRMRig(vrm);
+    this.bones = rig.bones;
+    this.baseRotations = rig.baseRotations;
+    this.rigDiagnostics = {
+      available: rig.available,
+      missing: rig.missing,
+      segmentLengths: rig.segmentLengths,
+    };
+    console.log("AURA calibrated VRM rig:", this.rigDiagnostics);
   }
 
   setBehaviourPose(pose: Pose) {
@@ -354,9 +344,11 @@ export class MotionEngine {
         ];
       }
 
-      bone.rotation.x = THREE.MathUtils.damp(bone.rotation.x, base.x + offset[0], 10, dt);
-      bone.rotation.y = THREE.MathUtils.damp(bone.rotation.y, base.y + offset[1], 10, dt);
-      bone.rotation.z = THREE.MathUtils.damp(bone.rotation.z, base.z + offset[2], 10, dt);
+      const safeOffset = constrainJointOffset(name, offset);
+      const response = getJointResponse(name);
+      bone.rotation.x = THREE.MathUtils.damp(bone.rotation.x, base.x + safeOffset[0], response, dt);
+      bone.rotation.y = THREE.MathUtils.damp(bone.rotation.y, base.y + safeOffset[1], response, dt);
+      bone.rotation.z = THREE.MathUtils.damp(bone.rotation.z, base.z + safeOffset[2], response, dt);
     }
 
     if (this.externalPose === null && !this.activeMotion && Object.keys(this.smoothedExternalPose).length) {
