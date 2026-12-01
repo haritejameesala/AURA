@@ -214,3 +214,26 @@ button { -webkit-tap-highlight-color: transparent; }
 .chat-mic,.chat-send { width: 40px; height: 40px; flex-basis: 40px; }
 .chat-footnote { padding: 0 15px 11px; font-size: 9px; }
 @media (max-width: 760px) { .welcome { top: 14px; left: 15px; } .welcome h1 { font-size: 30px; } .aura-chat { left: 10px; right: 10px; width: auto; bottom: calc(57% + 18px); height: clamp(210px, 30%, 300px); } .aura-chat-head { min-height: 54px; padding: 8px 11px; } .aura-chat-messages { padding: 10px; gap: 8px; } .chat-message { padding: 8px 10px; } .chat-message p { font-size: 10px; } .aura-chat-compose { padding: 8px 9px; } }
+
+
+/* Music-reactive local player */
+.music-reactive {
+  position:absolute; z-index:5; left:22px; bottom:20px; width:300px;
+  padding:13px 14px; border:1px solid rgba(143,162,216,.24); border-radius:15px;
+  background:linear-gradient(155deg,rgba(17,24,40,.92),rgba(10,15,27,.92));
+  box-shadow:0 16px 48px rgba(0,0,0,.3); backdrop-filter:blur(20px);
+}
+.music-reactive-head { display:flex; align-items:center; gap:10px; min-width:0; }
+.music-reactive-icon { width:31px;height:31px;display:grid;place-items:center;border-radius:10px;background:#718cff24;color:#b9c8ff;font-size:17px; }
+.music-reactive-head strong { display:block;color:#e9efff;font-size:11px; }
+.music-reactive-head small { display:block;max-width:220px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8f9fbe;font-size:9px; }
+.music-reactive-controls { display:flex;align-items:center;gap:8px;margin-top:11px; }
+.music-file-button,.music-reactive-controls button { border:1px solid rgba(143,164,222,.25);border-radius:8px;padding:8px 11px;background:rgba(93,112,174,.16);color:#dce5ff;font-size:10px;font-weight:700;cursor:pointer; }
+.music-file-button input { display:none; }
+.music-reactive-controls button:disabled { opacity:.4;cursor:not-allowed; }
+.music-level { height:4px;margin-top:11px;overflow:hidden;border-radius:9px;background:#263149; }
+.music-level span { display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#6f83d9,#62dfbb);transition:width .08s linear; }
+.music-reactive audio { display:none; }
+@media(max-width:760px) {
+  .music-reactive { left:10px;bottom:calc(57% + 18px);width:min(280px,calc(100% - 20px)); }
+}
