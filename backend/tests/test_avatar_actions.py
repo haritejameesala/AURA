@@ -7,6 +7,9 @@ class AvatarActionIntentTests(unittest.TestCase):
     def test_dance_request(self):
         self.assertEqual(classify_avatar_action("dance to song"), "dance")
 
+    def test_jump_request(self):
+        self.assertEqual(classify_avatar_action("jump"), "jump")
+
     def test_dance_synonyms(self):
         self.assertEqual(classify_avatar_action("let's groove"), "dance")
 
