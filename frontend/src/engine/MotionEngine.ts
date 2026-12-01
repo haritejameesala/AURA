@@ -145,7 +145,12 @@ const relaxedPose: Pose = {
 export class MotionEngine {
   private bones = new Map<BoneName, THREE.Object3D>();
   private baseRotations = new Map<BoneName, THREE.Euler>();
-  private rigDiagnostics = { available: [] as string[], missing: [] as string[], segmentLengths: {} as Record<string, number>, armAxes: {} as Record<string, Record<string, number[]>> };
+  private rigDiagnostics = {
+    available: [] as string[], missing: [] as string[],
+    segmentLengths: {} as Record<string, number>,
+    armAxes: {} as Record<string, Record<string, number[]>>,
+    limbAxes: {} as Record<string, { restDirection: number[]; restAngle: number; axis: "x" | "y" | "z"; response: number; sign: number }>,
+  };
   private sequence: string[] = [];
   private sequenceIndex = 0;
   private elapsed = 0;
@@ -178,9 +183,12 @@ export class MotionEngine {
       missing: rig.missing,
       segmentLengths: rig.segmentLengths,
       armAxes: rig.armAxes,
+      limbAxes: rig.limbAxes,
     };
     console.log("AURA calibrated VRM rig:", this.rigDiagnostics);
     console.table(this.rigDiagnostics.armAxes);
+    console.log("AURA measured limb rest axes (X/Y/Z perturbation probe):");
+    console.table(this.rigDiagnostics.limbAxes);
   }
 
   setBehaviourPose(pose: Pose) {
