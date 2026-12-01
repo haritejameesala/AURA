@@ -266,12 +266,14 @@ function VRMAvatar({
   engineRef,
   eyeTarget,
   behaviourRef,
+  orchestratorRef,
   onReady,
 }: {
   vrmRef: React.MutableRefObject<VRMType>;
   engineRef: React.MutableRefObject<MotionEngine | null>;
   eyeTarget: React.MutableRefObject<EyeTarget>;
   behaviourRef: React.MutableRefObject<BehaviourEngine | null>;
+  orchestratorRef: React.MutableRefObject<BehaviourOrchestrator | null>;
   onReady: () => void;
 }) {
   const { scene } = useThree();
@@ -373,12 +375,13 @@ function VRMAvatar({
 }
 
 function Studio({
-  vrmRef, engineRef, eyeTarget, behaviourRef, onReady,
+  vrmRef, engineRef, eyeTarget, behaviourRef, orchestratorRef, onReady,
 }: {
   vrmRef: React.MutableRefObject<VRMType>;
   engineRef: React.MutableRefObject<MotionEngine | null>;
   eyeTarget: React.MutableRefObject<EyeTarget>;
   behaviourRef: React.MutableRefObject<BehaviourEngine | null>;
+  orchestratorRef: React.MutableRefObject<BehaviourOrchestrator | null>;
   onReady: () => void;
 }) {
   return <>
@@ -390,7 +393,7 @@ function Studio({
       <planeGeometry args={[30, 30]} />
       <meshStandardMaterial color="#252a38" roughness={0.8} />
     </mesh>
-    <VRMAvatar vrmRef={vrmRef} engineRef={engineRef} eyeTarget={eyeTarget} behaviourRef={behaviourRef} onReady={onReady} />
+    <VRMAvatar vrmRef={vrmRef} engineRef={engineRef} eyeTarget={eyeTarget} behaviourRef={behaviourRef} orchestratorRef={orchestratorRef} onReady={onReady} />
     <OrbitControls enablePan={false} minDistance={2} maxDistance={9} target={[0, 0.3, 0]} />
   </>;
 }
@@ -515,7 +518,7 @@ function App() {
 
       <section className="studio">
         <Canvas shadows camera={{ position: [0, 1.2, 4], fov: 40 }}>
-          <Studio vrmRef={vrmRef} engineRef={engineRef} eyeTarget={eyeTarget} behaviourRef={behaviourRef} onReady={handleReady} />
+          <Studio vrmRef={vrmRef} engineRef={engineRef} eyeTarget={eyeTarget} behaviourRef={behaviourRef} orchestratorRef={orchestratorRef} onReady={handleReady} />
         </Canvas>
 
         <div className="welcome">
