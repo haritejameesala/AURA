@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from functools import lru_cache
 from io import BytesIO
+import base64
+import json
 from threading import Lock
 import logging
 
@@ -59,3 +61,27 @@ def synthesize_wav(text: str, voice: str = "af_heart", speed: float = 1.0) -> by
     output = BytesIO()
     sf.write(output, samples, 24000, format="WAV", subtype="PCM_16")
     return output.getvalue()
+
+
+def iter_speech_frames(text: str, voice: str = "af_heart", speed: float = 1.0):
+    """Yield NDJSON frames with 24 kHz float32 PCM as Kokoro generates chunks."""
+    import numpy as np
+
+    pipeline = _load_pipeline()
+    with _inference_lock:
+        for index, (_, _, audio) in enumerate(pipeline(text, voice=voice, speed=speed)):
+            if audio is None:
+                continue
+            samples = audio.detach().cpu().numpy() if hasattr(audio, "detach") else np.asarray(audio)
+            pcm = np.asarray(samples, dtype="<f4").reshape(-1)
+            if pcm.size == 0:
+                continue
+            frame = {
+                "type": "audio",
+                "index": index,
+                "sample_rate": 24000,
+                "samples": int(pcm.size),
+                "pcm": base64.b64encode(pcm.tobytes()).decode("ascii"),
+            }
+            yield (json.dumps(frame, separators=(",", ":")) + "\n").encode("utf-8")
+    yield b'{"type":"done"}\n'
