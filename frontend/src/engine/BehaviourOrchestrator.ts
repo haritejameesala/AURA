@@ -11,6 +11,9 @@ export type BehaviourPose = Record<string, [number, number, number]>;
 export class BehaviourOrchestrator {
   private state: ConversationState = "idle";
   private emotion: CompanionEmotion = "neutral";
+  private readonly emotionWeights: Record<CompanionEmotion, number> = {
+    neutral: 1, happy: 0, curious: 0, concerned: 0, sad: 0, excited: 0,
+  };
   private stateTime = 0;
   private gestureTime = 0;
   private nextGesture = 2.5;
@@ -61,6 +64,11 @@ export class BehaviourOrchestrator {
     this.idleSwayPhase += dt * 0.62;
     this.settle = THREE.MathUtils.damp(this.settle, 0, 2.8, dt);
     this.speechEnvelope = THREE.MathUtils.damp(this.speechEnvelope, this.speechLevel, 10, dt);
+    for (const emotion of Object.keys(this.emotionWeights) as CompanionEmotion[]) {
+      this.emotionWeights[emotion] = THREE.MathUtils.damp(
+        this.emotionWeights[emotion], emotion === this.emotion ? 1 : 0, 3.8, dt,
+      );
+    }
 
     if (this.gestureTime >= this.nextGesture) {
       this.gestureTime = 0;
@@ -84,18 +92,15 @@ export class BehaviourOrchestrator {
     const thinking = this.state === "thinking" ? 1 : 0;
     const side = this.gestureSide;
     const gesture = this.gesture;
-    const emotionTilt =
-      this.emotion === "curious" ? -0.075 :
-      this.emotion === "concerned" ? 0.055 :
-      this.emotion === "sad" ? 0.07 :
-      this.emotion === "excited" ? -0.025 : 0;
+    const weight = this.emotionWeights;
+    const emotionTilt = -0.075 * weight.curious + 0.055 * weight.concerned
+      + 0.07 * weight.sad - 0.025 * weight.excited;
     const speakingPulse = speaking * (0.5 + 0.5 * Math.sin(this.stateTime * 2.6));
     const listeningSettle = listening * Math.sin(this.stateTime * 0.8) * 0.008;
     const breathing = Math.sin(this.breathPhase) * 0.009;
     const breathLift = Math.max(0, Math.sin(this.breathPhase)) * 0.006;
     const idleSway = this.state === "idle" ? Math.sin(this.idleSwayPhase) * 0.009 : 0;
-    const emotionalOpenness = this.emotion === "happy" || this.emotion === "excited" ? 1
-      : this.emotion === "sad" || this.emotion === "concerned" ? -1 : 0;
+    const emotionalOpenness = weight.happy + weight.excited - weight.sad - weight.concerned;
 
     return {
       head: [
