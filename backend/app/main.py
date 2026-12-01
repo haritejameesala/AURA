@@ -2,6 +2,7 @@ import json
 import logging
 from typing import Any
 import re
+import importlib.util
 import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -63,6 +64,7 @@ async def health():
                 name == settings.ollama_model or name.startswith(settings.ollama_model + ":")
                 for name in models
             ),
+            "neural_voice_available": importlib.util.find_spec("kokoro") is not None and importlib.util.find_spec("soundfile") is not None,
         }
     except (httpx.HTTPError, ValueError) as exc:
         return {"status": "degraded", "ollama": "unavailable", "detail": str(exc)}
