@@ -417,6 +417,7 @@ function App() {
   const [trackingMode, setTrackingMode] = useState<"mirror" | "dance">("mirror");
   const [swapSides, setSwapSides] = useState(false);
   const [landmarkCount, setLandmarkCount] = useState(0);
+  const [showControls, setShowControls] = useState(true);
 
   // Keep the latest UI selections available to the asynchronous VRM loader.
   const autonomousEnabledRef = useRef(autonomousEnabled);
@@ -536,7 +537,7 @@ function App() {
       <header className="topbar">
         <div className="brand"><span className="brand-icon">✦</span><span>AURA</span></div>
         <div className="status"><span className="status-dot" />{avatarReady ? "COMPANION ONLINE" : "LOADING AVATAR"}</div>
-        <button className="settings-button">Settings</button>
+        <button className="settings-button" onClick={() => setShowControls((visible) => !visible)}>{showControls ? "Hide controls" : "Show controls"}</button>
       </header>
 
       <section className="studio">
@@ -551,7 +552,7 @@ function App() {
         </div>
         <div className="avatar-label"><span className="status-dot" />{avatarReady ? "Avatar ready" : "Loading..."}</div>
 
-        <div className="control-dock">
+        {showControls && <div className="control-dock">
           <section className="control-section">
             <div className="section-title"><span>01</span> MOTION ENGINE</div>
             <div className="motion-status"><span className="status-dot" />{activeMotion.replace(/([A-Z])/g, " $1")}</div>
@@ -644,7 +645,7 @@ function App() {
               ))}
             </div>
           </section>
-        </div>
+        </div>}
       </section>
     </main>
   );
