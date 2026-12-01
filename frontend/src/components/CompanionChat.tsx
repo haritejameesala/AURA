@@ -33,7 +33,13 @@ const starter: Message[] = [
 export default function CompanionChat({
   onConversationState, onEmotion, onExpression, onGesture, onSpeechLevel,
 }: Props) {
-  const [messages, setMessages] = useState<Message[]>(starter);
+  const [messages, setMessages] = useState<Message[]>(() => {
+    try {
+      const saved = localStorage.getItem("aura.chat.messages.v1");
+      const parsed = saved ? JSON.parse(saved) as Message[] : null;
+      return Array.isArray(parsed) && parsed.length ? parsed.slice(-40) : starter;
+    } catch { return starter; }
+  });
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
@@ -46,6 +52,7 @@ export default function CompanionChat({
   const requestRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
   const speechTimerRef = useRef<number | null>(null);
+  const speechRequestRef = useRef<AbortController | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   messagesRef.current = messages;
 
@@ -54,12 +61,13 @@ export default function CompanionChat({
     fetch(`${API}/health`).then(r => r.json()).then(data => {
       if (!mountedRef.current) return;
       setStatus(data.ollama === "connected" && data.model_available
-        ? `Local AI ready · ${data.model}`
+        ? `Local AI ready · ${data.model} · ${data.neural_voice_available ? "Kokoro voice" : "browser voice"}`
         : data.ollama === "connected" ? `Model missing · ${data.model}` : "Ollama offline");
     }).catch(() => mountedRef.current && setStatus("Backend not connected"));
     return () => {
       mountedRef.current = false;
       requestRef.current?.abort();
+      speechRequestRef.current?.abort();
       if (speechTimerRef.current !== null) window.clearTimeout(speechTimerRef.current);
       window.speechSynthesis?.cancel();
       audioRef.current?.pause();
@@ -71,6 +79,7 @@ export default function CompanionChat({
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    try { localStorage.setItem("aura.chat.messages.v1", JSON.stringify(messages.slice(-40))); } catch { /* storage may be disabled */ }
   }, [messages, busy]);
 
   const browserSpeak = (text: string, delivery: Reply["plan"]["delivery"]) => {
@@ -111,10 +120,14 @@ export default function CompanionChat({
       return;
     }
     try {
+      speechRequestRef.current?.abort();
+      const speechController = new AbortController();
+      speechRequestRef.current = speechController;
       const response = await fetch(`${API}/api/speech`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text, delivery, voice: "af_heart" }),
+        signal: speechController.signal,
       });
       if (!response.ok) throw new Error("Local neural voice unavailable");
       const blob = await response.blob();
@@ -167,7 +180,8 @@ export default function CompanionChat({
         audio.onplay = () => onConversationState("speaking");
       }
       await audio.play();
-    } catch {
+    } catch (error) {
+      if ((error as Error).name === "AbortError") return;
       // Keep AURA usable on machines where Kokoro is not installed yet.
       browserSpeak(text, delivery);
     }
@@ -177,6 +191,9 @@ export default function CompanionChat({
     const text = raw.trim();
     if (!text || busy) return;
     window.speechSynthesis?.cancel();
+    audioRef.current?.pause();
+    audioRef.current = null;
+    speechRequestRef.current?.abort();
     recognitionRef.current?.stop?.();
     setListening(false);
     setError("");
@@ -281,6 +298,7 @@ export default function CompanionChat({
 
   const stopSpeaking = () => {
     window.speechSynthesis?.cancel();
+    speechRequestRef.current?.abort();
     audioRef.current?.pause();
     audioRef.current = null;
     if (speechTimerRef.current !== null) window.clearTimeout(speechTimerRef.current);
