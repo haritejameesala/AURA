@@ -540,7 +540,7 @@ function App() {
   const [trackingMode, setTrackingMode] = useState<"mirror" | "dance">("mirror");
   const [swapSides, setSwapSides] = useState(false);
   const [landmarkCount, setLandmarkCount] = useState(0);
-  const [showControls, setShowControls] = useState(true);
+  const [showControls, setShowControls] = useState(false);
 
   // Keep the latest UI selections available to the asynchronous VRM loader.
   const autonomousEnabledRef = useRef(autonomousEnabled);
@@ -658,6 +658,8 @@ function App() {
   function handleChatGesture(gesture: string) {
     if (cameraEnabled) setCameraEnabled(false);
     if (gesture === "celebrate") playCelebration();
+    else if (gesture === "dance") playMotion("dance");
+    else if (gesture === "stop") stopMotion();
     else if (gesture === "nod" || gesture === "shakeHead" || gesture === "wave" || gesture === "explain" || gesture === "point") playMotion(gesture);
   }
   function handleSpeechLevel(level: number) {
