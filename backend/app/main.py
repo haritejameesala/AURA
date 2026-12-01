@@ -13,6 +13,7 @@ from .config import settings
 from .prompts import SYSTEM_PROMPT
 from .schemas import ChatRequest, ChatResponse, SpeechPlan, SpeechRequest, MemoryCreateRequest
 from .memory import list_memories, add_memory, delete_memory, clear_memories
+from .agent_intents import classify_avatar_action, extract_user_name, asks_user_name, asks_to_laugh, asks_serious_expression
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("aura")
@@ -41,26 +42,6 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
-
-def classify_avatar_action(text: str) -> str | None:
-    value = text.lower().strip()
-    if re.search(r"(?<![a-z])(stop|freeze|cancel)(?![a-z]).*(dance|move|animation|gesture)", value) or re.search(r"(?<![a-z])(stop dancing|stop moving|stop animation)(?![a-z])", value):
-        return "stop"
-    if re.search(r"(?<![a-z])(jump|jumping|hop)(?![a-z])", value):
-        return "jump"
-    if re.search(r"(?<![a-z])(dance|dancing|groove|boogie)(?![a-z])", value):
-        return "dance"
-    if re.search(r"(?<![a-z])(wave|say hi|greet me)(?![a-z])", value):
-        return "wave"
-    if re.search(r"(?<![a-z])(celebrate|congratulate|yay)(?![a-z])", value):
-        return "celebrate"
-    if re.search(r"(?<![a-z])(nod|agree with me)(?![a-z])", value):
-        return "nod"
-    if re.search(r"(?<![a-z])(shake your head|shake head)(?![a-z])", value):
-        return "shakeHead"
-    if re.search(r"(?<![a-z])(point at|point to)(?![a-z])", value):
-        return "point"
-    return None
 
 LANGUAGE_ALIASES = {
     "english": "English", "en": "English", "telugu": "Telugu", "తెలుగు": "Telugu", "te": "Telugu",
@@ -138,6 +119,26 @@ async def chat(payload: ChatRequest):
     conversation = [{"role": item.role, "content": item.content} for item in recent]
     memories = list_memories(payload.session_id)
     latest_user = next((item.content for item in reversed(recent) if item.role == "user"), "")
+    # Save explicit first-person identity statements as durable profile facts.
+    user_name = extract_user_name([{"role": item.role, "content": item.content} for item in recent])
+    if user_name:
+        try:
+            add_memory(payload.session_id, f"User's name is {user_name}")
+        except Exception:
+            log.exception("Could not persist explicitly stated user name")
+    if asks_user_name(latest_user):
+        name_memory = next((item["content"] for item in list_memories(payload.session_id, 100)
+                            if item["content"].lower().startswith("user's name is ")), None)
+        if name_memory:
+            saved_name = name_memory[len("User's name is "):]
+            response_language = resolve_language(payload.language, latest_user)
+            localized = {
+                "Telugu": f"నీ పేరు {saved_name}. నువ్వే ముందు నాకు చెప్పావు!",
+                "Hindi": f"तुम्हारा नाम {saved_name} है। तुमने ही मुझे पहले बताया था!",
+            }
+            reply = localized.get(response_language, f"Your name is {saved_name}. You told me earlier.")
+            return ChatResponse(reply=reply, plan=SpeechPlan(emotion="happy", expression="happy"), model=settings.ollama_model, language=response_language)
+
     response_language = resolve_language(payload.language, latest_user)
     memory_context = "\nUser-approved memories (use only when relevant):\n" + "\n".join("- " + item["content"] for item in memories) if memories else ""
     language_instruction = (
@@ -177,6 +178,18 @@ async def chat(payload: ChatRequest):
         action = classify_avatar_action(latest_user)
         if action:
             plan.gesture = action
+        if asks_to_laugh(latest_user):
+            plan.emotion = "happy"
+            plan.expression = "happy"
+            plan.delivery = "playful"
+            plan.vocalizations = [{"kind": "laugh", "intensity": 0.55, "placement": "after"}]
+            reply = "That made me smile. Let's laugh together!"
+        if asks_serious_expression(latest_user):
+            plan.emotion = "neutral"
+            plan.expression = "relaxed"
+            plan.delivery = "serious"
+            plan.vocalizations = []
+            reply = "Of course. I'll keep a composed, serious expression."
         if action in {"jump", "dance", "celebrate"}:
             plan.emotion = "excited"
             plan.expression = "happy"
