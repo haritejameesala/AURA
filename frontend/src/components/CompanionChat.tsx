@@ -210,7 +210,7 @@ export default function CompanionChat({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          messages: next.filter((m, i) => !(i === 0 && m.role === "assistant")),
+          messages: next.filter((m, i) => !(i === 0 && m.role === "assistant")).slice(-24),
           session_id: "aura-browser-session",
           personality: "warm, youthful, expressive feminine companion; playful when appropriate, emotionally intelligent, never artificially cheerful",
         }),
