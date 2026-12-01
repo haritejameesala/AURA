@@ -33,9 +33,52 @@ const motions: Record<string, Motion> = {
     { time: 0, pose: {} }, { time: 0.6, pose: { rightUpperArm: [0,0,-1.5], rightLowerArm: [0,0,-0.1] } },
     { time: 1.2, pose: { rightUpperArm: [0,0,-1.5], rightLowerArm: [0,0,-0.1] } },
   ]},
-  point: { duration: 1.5, frames: [
-    { time: 0, pose: {} }, { time: 0.45, pose: { rightUpperArm: [0,0,-1], rightLowerArm: [0,0,-0.5], rightHand: [0,0,0.2], head: [0,0.12,0] } },
-    { time: 1, pose: { rightUpperArm: [0,0,-1], rightLowerArm: [0,0,-0.5], rightHand: [0,0,0.2], head: [0,0.12,0] } }, { time: 1.5, pose: {} },
+  point: { duration: 1.8, frames: [
+    { time: 0, pose: {} },
+    { time: 0.48, pose: {
+      rightShoulder: [0.02,0,0.04], rightUpperArm: [-0.04,0,-1.02],
+      rightLowerArm: [0,0,-0.48], rightHand: [0,0,0],
+      rightThumbProximal: [0.12,0,0],
+      rightIndexProximal: [0,0,0], rightIndexIntermediate: [0,0,0], rightIndexDistal: [0,0,0],
+      rightMiddleProximal: [0.34,0,0], rightMiddleIntermediate: [0.25,0,0], rightMiddleDistal: [0.16,0,0],
+      rightRingProximal: [0.36,0,0], rightRingIntermediate: [0.26,0,0], rightRingDistal: [0.17,0,0],
+      rightLittleProximal: [0.38,0,0], rightLittleIntermediate: [0.27,0,0], rightLittleDistal: [0.18,0,0],
+      head: [0,0.10,0], chest: [0,0.025,0],
+    } },
+    { time: 1.18, pose: {
+      rightShoulder: [0.02,0,0.04], rightUpperArm: [-0.04,0,-1.02],
+      rightLowerArm: [0,0,-0.48], rightHand: [0,0,0],
+      rightThumbProximal: [0.12,0,0],
+      rightIndexProximal: [0,0,0], rightIndexIntermediate: [0,0,0], rightIndexDistal: [0,0,0],
+      rightMiddleProximal: [0.34,0,0], rightMiddleIntermediate: [0.25,0,0], rightMiddleDistal: [0.16,0,0],
+      rightRingProximal: [0.36,0,0], rightRingIntermediate: [0.26,0,0], rightRingDistal: [0.17,0,0],
+      rightLittleProximal: [0.38,0,0], rightLittleIntermediate: [0.27,0,0], rightLittleDistal: [0.18,0,0],
+      head: [0,0.10,0], chest: [0,0.025,0],
+    } },
+    { time:  1.8, pose: {} },
+  ]},
+  explain: { duration: 2.8, frames: [
+    { time: 0, pose: {} },
+    { time: 0.65, pose: {
+      leftShoulder: [0.02,0,0.05], rightShoulder: [0.02,0,-0.05],
+      leftUpperArm: [0.02,0,0.92], rightUpperArm: [-0.02,0,-0.92],
+      leftLowerArm: [0,0,0.34], rightLowerArm: [0,0,-0.34],
+      leftHand: [0,0,0], rightHand: [0,0,0],
+      chest: [-0.025,0,0], head: [0.015,0,0],
+    } },
+    { time: 1.35, pose: {
+      leftShoulder: [0.02,0,0.05], rightShoulder: [0.02,0,-0.05],
+      leftUpperArm: [0.02,0,0.92], rightUpperArm: [-0.02,0,-0.92],
+      leftLowerArm: [0,0,0.34], rightLowerArm: [0,0,-0.34],
+      leftHand: [0,0,0], rightHand: [0,0,0],
+      chest: [0.025,0.025,0], head: [-0.015,0,0],
+    } },
+    { time: 2.15, pose: {
+      leftUpperArm: [0.02,0,0.78], rightUpperArm: [-0.02,0,-0.78],
+      leftLowerArm: [0,0,0.25], rightLowerArm: [0,0,-0.25],
+      leftHand: [0,0,0], rightHand: [0,0,0],
+    } },
+    { time: 2.8, pose: {} },
   ]},
   nod: { duration: 1.3, frames: [
     { time: 0, pose: {} }, { time: 0.3, pose: { head: [0.25,0,0], neck: [0.08,0,0] } },
@@ -229,12 +272,17 @@ export class MotionEngine {
         THREE.MathUtils.lerp(a[2],b[2],t),
       ];
     }
-    // Wave/Greeting palm orientation is derived from the measured normalized
-    // hand geometry. Roll is applied around node-local X; elbow flexion remains Z.
-    if ((this.activeMotionName === "wave" || this.activeMotionName === "greeting") && result.leftLowerArm) {
-      const calibratedRoll = this.rigDiagnostics.armAxes.left?.palmForwardRollEulerX?.[0];
-      if (Number.isFinite(calibratedRoll)) {
-        result.leftLowerArm = [calibratedRoll as number, result.leftLowerArm[1], result.leftLowerArm[2]];
+    // Apply each side's measured palm-forward roll only to gestures that expose
+    // the hand. Elbow flexion stays on Z and wrist rotation remains neutral.
+    const palmFacingMotions = new Set(["wave", "point", "explain", "raiseLeft", "raiseRight"]);
+    if (palmFacingMotions.has(this.activeMotionName)) {
+      for (const side of ["left", "right"] as const) {
+        const boneName = `${side}LowerArm`;
+        const current = result[boneName];
+        const calibratedRoll = this.rigDiagnostics.armAxes[side]?.palmForwardRollEulerX?.[0];
+        if (current && Number.isFinite(calibratedRoll)) {
+          result[boneName] = [calibratedRoll as number, current[1], current[2]];
+        }
       }
     }
 
