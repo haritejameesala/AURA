@@ -714,6 +714,7 @@ function App() {
               <button onClick={() => playMotion("nod")}><span>↕</span>Nod</button>
               <button onClick={() => playMotion("shakeHead")}><span>↔</span>Shake head</button>
               <button onClick={() => playMotion("stretch")}><span>🙆</span>Stretch</button>
+              <button onClick={() => playMotion("jump")}><span>⬆</span>Jump</button>
               <button onClick={playCelebration}><span>🎉</span>Celebrate + dance</button>
               <button className="stop-button" onClick={stopMotion}><span>■</span>STOP</button>
             </div>
