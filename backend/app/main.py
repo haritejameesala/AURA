@@ -23,19 +23,19 @@ app.add_middleware(
 
 def classify_avatar_action(text: str) -> str | None:
     value = text.lower().strip()
-    if re.search(r"\\b(stop|freeze|cancel)\\b.*\\b(danc|mov|animat|gesture)|\\b(stop dancing|stop moving|stop animation)\\b", value):
+    if re.search(r"\b(stop|freeze|cancel)\\b.*\\b(danc|mov|animat|gesture)|\\b(stop dancing|stop moving|stop animation)\\b", value):
         return "stop"
-    if re.search(r"\\b(dance|dancing|groove|boogie)\\b", value):
+    if re.search(r"\b(dance|dancing|groove|boogie)\\b", value):
         return "dance"
-    if re.search(r"\\b(wave|say hi|greet me)\\b", value):
+    if re.search(r"\b(wave|say hi|greet me)\\b", value):
         return "wave"
-    if re.search(r"\\b(celebrate|congratulate|yay)\\b", value):
+    if re.search(r"\b(celebrate|congratulate|yay)\\b", value):
         return "celebrate"
-    if re.search(r"\\b(nod|agree with me)\\b", value):
+    if re.search(r"\b(nod|agree with me)\\b", value):
         return "nod"
-    if re.search(r"\\b(shake your head|shake head)\\b", value):
+    if re.search(r"\b(shake your head|shake head)\\b", value):
         return "shakeHead"
-    if re.search(r"\\b(point at|point to)\\b", value):
+    if re.search(r"\b(point at|point to)\\b", value):
         return "point"
     return None
 
