@@ -32,7 +32,7 @@ def extract_user_name(messages: list[dict]) -> str | None:
             match = re.search(pattern, item.get("content", ""), re.IGNORECASE)
             if match:
                 name = match.group(1).strip()
-                if name.lower() not in {"aura", "here", "fine", "good", "not"}:
+                if name.lower() not in {"aura", "here", "fine", "good", "not", "happy", "sad", "tired", "okay", "ok", "ready", "busy", "hungry", "sorry", "excited", "confused", "student", "developer", "a", "an", "the"}:
                     return name[:40]
     return None
 
