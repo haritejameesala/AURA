@@ -95,10 +95,13 @@ async def health():
 async def chat(payload: ChatRequest):
     recent = payload.messages[-24:]
     conversation = [{"role": item.role, "content": item.content} for item in recent]
+    memories = list_memories(payload.session_id)
+    memory_context = "\\nUser-approved memories (use only when relevant):\\n" + "\\n".join("- " + item["content"] for item in memories) if memories else ""
     system = (
         SYSTEM_PROMPT
         + f"\nPersonality direction: {payload.personality}.\n"
         + f"Preferred response language: {settings.language} (unless the user uses another language)."
+        + memory_context
     )
     body = {
         "model": settings.ollama_model,
