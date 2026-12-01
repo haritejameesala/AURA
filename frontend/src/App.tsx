@@ -395,6 +395,7 @@ function VRMAvatar({
   vrmRef,
   engineRef,
   eyeTarget,
+  expressionTarget,
   behaviourRef,
   orchestratorRef,
   onReady,
@@ -402,6 +403,7 @@ function VRMAvatar({
   vrmRef: React.MutableRefObject<VRMType>;
   engineRef: React.MutableRefObject<MotionEngine | null>;
   eyeTarget: React.MutableRefObject<EyeTarget>;
+  expressionTarget: React.MutableRefObject<ExpressionWeights>;
   behaviourRef: React.MutableRefObject<BehaviourEngine | null>;
   orchestratorRef: React.MutableRefObject<BehaviourOrchestrator | null>;
   onReady: () => void;
@@ -484,6 +486,9 @@ function VRMAvatar({
       rightEyeRef.current.rotation.y = THREE.MathUtils.damp(rightEyeRef.current.rotation.y, rightEyeBase.current.y + target.y, 12, delta);
     }
     const manager = vrm.expressionManager;
+    for (const name of EXPRESSION_NAMES) {
+      manager.setValue(name, THREE.MathUtils.damp(manager.getValue(name) ?? 0, expressionTarget.current[name], 7.5, delta));
+    }
     blinkTimer.current += delta;
     if (!blinkActive.current && blinkTimer.current > 3.5 + Math.random() * 2) {
       blinkActive.current = true;
@@ -505,11 +510,12 @@ function VRMAvatar({
 }
 
 function Studio({
-  vrmRef, engineRef, eyeTarget, behaviourRef, orchestratorRef, onReady,
+  vrmRef, engineRef, eyeTarget, expressionTarget, behaviourRef, orchestratorRef, onReady,
 }: {
   vrmRef: React.MutableRefObject<VRMType>;
   engineRef: React.MutableRefObject<MotionEngine | null>;
   eyeTarget: React.MutableRefObject<EyeTarget>;
+  expressionTarget: React.MutableRefObject<ExpressionWeights>;
   behaviourRef: React.MutableRefObject<BehaviourEngine | null>;
   orchestratorRef: React.MutableRefObject<BehaviourOrchestrator | null>;
   onReady: () => void;
@@ -588,6 +594,7 @@ function App() {
 
   useEffect(() => {
     orchestratorRef.current?.setConversationState(conversationState);
+    behaviourRef.current?.setConversationState(conversationState);
   }, [conversationState]);
 
   useEffect(() => {
