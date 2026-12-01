@@ -229,10 +229,10 @@ export class MotionEngine {
         THREE.MathUtils.lerp(a[2],b[2],t),
       ];
     }
-    // Wave palm orientation is derived from this avatar's measured normalized
-    // hand geometry. Keep elbow flexion on Z and wrist rotation neutral.
-    if (this.activeMotionName === "wave" && result.leftLowerArm) {
-      const calibratedRoll = this.rigDiagnostics.armAxes.left?.palmForwardRollRadians?.[0];
+    // Wave/Greeting palm orientation is derived from the measured normalized
+    // hand geometry. Roll is applied around node-local X; elbow flexion remains Z.
+    if ((this.activeMotionName === "wave" || this.activeMotionName === "greeting") && result.leftLowerArm) {
+      const calibratedRoll = this.rigDiagnostics.armAxes.left?.palmForwardRollEulerX?.[0];
       if (Number.isFinite(calibratedRoll)) {
         result.leftLowerArm = [calibratedRoll as number, result.leftLowerArm[1], result.leftLowerArm[2]];
       }
@@ -395,9 +395,24 @@ export class MotionEngine {
 
       const safeOffset = constrainJointOffset(name, offset);
       const response = getJointResponse(name);
-      bone.rotation.x = THREE.MathUtils.damp(bone.rotation.x, base.x + safeOffset[0], response, dt);
-      bone.rotation.y = THREE.MathUtils.damp(bone.rotation.y, base.y + safeOffset[1], response, dt);
-      bone.rotation.z = THREE.MathUtils.damp(bone.rotation.z, base.z + safeOffset[2], response, dt);
+      if (name === "leftLowerArm" || name === "rightLowerArm") {
+        // Interpolate the composed forearm orientation as one rotation so roll
+        // and elbow flexion do not travel through an unintended Euler wrist-like bend.
+        const targetEuler = base.clone();
+        targetEuler.set(
+          base.x + safeOffset[0],
+          base.y + safeOffset[1],
+          base.z + safeOffset[2],
+          base.order,
+        );
+        const targetQuaternion = new THREE.Quaternion().setFromEuler(targetEuler);
+        const alpha = 1 - Math.exp(-response * dt);
+        bone.quaternion.slerp(targetQuaternion, alpha);
+      } else {
+        bone.rotation.x = THREE.MathUtils.damp(bone.rotation.x, base.x + safeOffset[0], response, dt);
+        bone.rotation.y = THREE.MathUtils.damp(bone.rotation.y, base.y + safeOffset[1], response, dt);
+        bone.rotation.z = THREE.MathUtils.damp(bone.rotation.z, base.z + safeOffset[2], response, dt);
+      }
     }
 
     if (this.externalPose === null && !this.activeMotion && Object.keys(this.smoothedExternalPose).length) {
