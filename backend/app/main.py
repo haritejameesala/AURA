@@ -1,6 +1,7 @@
 import json
 import logging
 from typing import Any
+import re
 import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,6 +20,25 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+def classify_avatar_action(text: str) -> str | None:
+    value = text.lower().strip()
+    if re.search(r"\\b(stop|freeze|cancel)\\b.*\\b(danc|mov|animat|gesture)|\\b(stop dancing|stop moving|stop animation)\\b", value):
+        return "stop"
+    if re.search(r"\\b(dance|dancing|groove|boogie)\\b", value):
+        return "dance"
+    if re.search(r"\\b(wave|say hi|greet me)\\b", value):
+        return "wave"
+    if re.search(r"\\b(celebrate|congratulate|yay)\\b", value):
+        return "celebrate"
+    if re.search(r"\\b(nod|agree with me)\\b", value):
+        return "nod"
+    if re.search(r"\\b(shake your head|shake head)\\b", value):
+        return "shakeHead"
+    if re.search(r"\\b(point at|point to)\\b", value):
+        return "point"
+    return None
+
 
 def extract_json(raw: str) -> dict[str, Any]:
     text = raw.strip()
@@ -78,6 +98,22 @@ async def chat(payload: ChatRequest):
             plan = SpeechPlan.model_validate(parsed.get("plan", {}))
         except Exception:
             plan = SpeechPlan()
+
+        # Resolve explicit avatar commands deterministically: compact local
+        # models can miss an action even when their conversational reply is valid.
+        latest_user = next((item.content for item in reversed(recent) if item.role == "user"), "")
+        action = classify_avatar_action(latest_user)
+        if action:
+            plan.gesture = action
+        if action == "dance":
+            reply = "Okay, let's dance! Put your song on and I'll groove along with you."
+            plan.emotion = "excited"
+            plan.expression = "happy"
+            plan.delivery = "playful"
+        elif action == "stop":
+            reply = "Okay, I'll stop moving."
+            plan.emotion = "neutral"
+            plan.expression = "relaxed"
         return ChatResponse(reply=reply, plan=plan, model=settings.ollama_model)
     except httpx.ConnectError as exc:
         raise HTTPException(
