@@ -4,6 +4,22 @@ type Emotion = "neutral" | "happy" | "curious" | "concerned" | "sad" | "excited"
 type Expression = "neutral" | "happy" | "angry" | "sad" | "surprised" | "relaxed";
 type Gesture = "none" | "wave" | "nod" | "shakeHead" | "explain" | "point" | "celebrate" | "dance" | "jump" | "stop";
 type Message = { role: "user" | "assistant"; content: string };
+type SavedMemory = { id: number; content: string; created_at: string };
+
+function getMemorySessionId() {
+  const key = "aura.memory.session.v1";
+  try {
+    const existing = localStorage.getItem(key);
+    if (existing) return existing;
+    const created = typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `aura-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    localStorage.setItem(key, created);
+    return created;
+  } catch {
+    return "aura-temporary-session";
+  }
+}
 type Reply = {
   reply: string;
   model: string;
@@ -49,6 +65,8 @@ export default function CompanionChat({
   const [status, setStatus] = useState("Checking local AI…");
   const [error, setError] = useState("");
   const [memoryCount, setMemoryCount] = useState(0);
+  const [savedMemories, setSavedMemories] = useState<SavedMemory[]>([]);
+  const memorySessionIdRef = useRef(getMemorySessionId());
   const [language, setLanguage] = useState(() => {
     try { return localStorage.getItem("aura.language.v1") || "auto"; } catch { return "auto"; }
   });
@@ -70,7 +88,15 @@ export default function CompanionChat({
 
   useEffect(() => {
     mountedRef.current = true;
-    fetch(API + "/api/memory?session_id=aura-browser-session").then(r => r.json()).then(data => { if (mountedRef.current) setMemoryCount(Array.isArray(data.memories) ? data.memories.length : 0); }).catch(() => {});
+    const refreshMemories = () => fetch(`${API}/api/memory?session_id=${encodeURIComponent(memorySessionIdRef.current)}`)
+      .then(r => { if (!r.ok) throw new Error("Memory service unavailable"); return r.json(); })
+      .then(data => {
+        if (!mountedRef.current) return;
+        const items = Array.isArray(data.memories) ? data.memories as SavedMemory[] : [];
+        setSavedMemories(items);
+        setMemoryCount(items.length);
+      }).catch(() => {});
+    void refreshMemories();
     fetch(`${API}/health`).then(r => r.json()).then(data => {
       if (!mountedRef.current) return;
       setStatus(data.ollama === "connected" && data.model_available
@@ -351,11 +377,14 @@ export default function CompanionChat({
       try {
         const response = await fetch(API + "/api/memory", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ session_id: "aura-browser-session", content: rememberMatch[1] }),
+          body: JSON.stringify({ session_id: memorySessionIdRef.current, content: rememberMatch[1] }),
         });
         if (!response.ok) throw new Error("Memory could not be saved");
-        const data = await response.json();
-        setMemoryCount(count => count + (data.memory ? 1 : 0));
+        const data = await response.json() as { memory?: SavedMemory };
+        if (data.memory) {
+          setSavedMemories(current => current.some(item => item.id === data.memory?.id) ? current : [data.memory!, ...current].slice(0, 100));
+          setMemoryCount(current => Math.max(current, savedMemories.length + (savedMemories.some(item => item.id === data.memory?.id) ? 0 : 1)));
+        }
         setMessages(current => [...current, { role: "user", content: text }, { role: "assistant", content: "I'll remember that. You can ask me to forget it whenever you like." }]);
         setDraft("");
         onEmotion("happy");
@@ -397,7 +426,7 @@ export default function CompanionChat({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           messages: next.filter((m, i) => !(i === 0 && m.role === "assistant")).slice(-24),
-          session_id: "aura-browser-session",
+          session_id: memorySessionIdRef.current,
           personality: "warm, youthful, expressive feminine companion; playful when appropriate, emotionally intelligent, never artificially cheerful",
           language,
         }),
