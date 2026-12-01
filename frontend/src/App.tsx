@@ -537,7 +537,8 @@ function Studio({
 function App() {
   const vrmRef = useRef<VRMType>(null);
   const engineRef = useRef<MotionEngine | null>(null);
-  const eyeTarget = useRef<EyeTarget>({ x: 0, y: 0 });\n  const expressionTarget = useRef<ExpressionWeights>({ neutral: 1, happy: 0, angry: 0, sad: 0, surprised: 0, relaxed: 0 });
+  const eyeTarget = useRef<EyeTarget>({ x: 0, y: 0 });
+  const expressionTarget = useRef<ExpressionWeights>({ neutral: 1, happy: 0, angry: 0, sad: 0, surprised: 0, relaxed: 0 });
   const behaviourRef = useRef<BehaviourEngine | null>(null);
   const orchestratorRef = useRef<BehaviourOrchestrator | null>(null);
   const [autonomousEnabled, setAutonomousEnabled] = useState(true);
