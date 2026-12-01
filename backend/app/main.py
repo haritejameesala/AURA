@@ -6,12 +6,13 @@ import importlib.util
 import time
 from threading import Thread
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form
 from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
 from .prompts import SYSTEM_PROMPT
 from .schemas import ChatRequest, ChatResponse, SpeechPlan, SpeechRequest
+from .memory import list_memories, add_memory, delete_memory, clear_memories
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("aura")
@@ -155,6 +156,59 @@ async def chat(payload: ChatRequest):
     except (ValueError, json.JSONDecodeError) as exc:
         log.exception("Could not parse Ollama response")
         raise HTTPException(status_code=502, detail="The local model returned an invalid response. Try again.") from exc
+
+@app.get("/api/memory")
+async def get_memory(session_id: str = "aura-browser-session"):
+    return {"memories": list_memories(session_id)}
+
+@app.post("/api/memory")
+async def create_memory(payload: dict):
+    session_id = str(payload.get("session_id", "aura-browser-session"))[:120]
+    content = str(payload.get("content", "")).strip()
+    try:
+        return {"memory": add_memory(session_id, content)}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+@app.delete("/api/memory/{memory_id}")
+async def remove_memory(memory_id: int, session_id: str = "aura-browser-session"):
+    if not delete_memory(session_id, memory_id):
+        raise HTTPException(status_code=404, detail="Memory not found.")
+    return {"deleted": True}
+
+@app.delete("/api/memory")
+async def remove_all_memories(session_id: str = "aura-browser-session"):
+    return {"deleted": clear_memories(session_id)}
+
+@app.post("/api/transcribe")
+async def transcribe_audio(audio: UploadFile = File(...), language: str = Form("en")):
+    import tempfile
+    from pathlib import Path
+    suffix = Path(audio.filename or "recording.webm").suffix or ".webm"
+    if suffix.lower() not in {".webm", ".wav", ".mp3", ".m4a", ".ogg", ".mp4"}:
+        raise HTTPException(status_code=415, detail="Unsupported audio format.")
+    content = await audio.read()
+    if not content or len(content) > 20 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Audio must be between 1 byte and 20 MB.")
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as temp:
+            temp.write(content)
+            temp_path = temp.name
+        from .speech_recognition import transcribe
+        result = await __import__("starlette.concurrency", fromlist=["run_in_threadpool"]).run_in_threadpool(
+            transcribe, temp_path, None if language == "auto" else language
+        )
+        return result
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        log.exception("Local transcription failed")
+        raise HTTPException(status_code=502, detail="Local transcription failed. Check the audio and faster-whisper installation.") from exc
+    finally:
+        if temp_path:
+            Path(temp_path).unlink(missing_ok=True)
+
 
 @app.post("/api/speech")
 async def speech(payload: SpeechRequest):
