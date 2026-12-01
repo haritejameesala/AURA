@@ -441,6 +441,20 @@ function App() {
 
   useEffect(() => {
     orchestratorRef.current?.setEmotion(companionEmotion);
+    const expressionMap: Record<CompanionEmotion, string> = {
+      neutral: "neutral",
+      happy: "happy",
+      curious: "surprised",
+      concerned: "sad",
+      sad: "sad",
+      excited: "happy",
+    };
+    const manager = vrmRef.current?.expressionManager;
+    if (manager) {
+      ["neutral", "happy", "angry", "sad", "surprised", "relaxed"].forEach((name) => manager.setValue(name, 0));
+      manager.setValue(expressionMap[companionEmotion], 1);
+      setActiveExpression(expressionMap[companionEmotion]);
+    }
   }, [companionEmotion]);
 
   useEffect(() => {
