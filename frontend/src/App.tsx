@@ -9,6 +9,7 @@ import * as THREE from "three";
 import { MotionEngine, type ExternalPose } from "./engine/MotionEngine";
 import { BehaviourEngine } from "./engine/BehaviourEngine";
 import { BehaviourOrchestrator, type ConversationState, type CompanionEmotion } from "./engine/BehaviourOrchestrator";
+import CompanionChat from "./components/CompanionChat";
 import "./App.css";
 
 type VRMType = any;
@@ -654,6 +655,15 @@ function App() {
     setActiveMotion("Idle");
   }
 
+  function handleChatGesture(gesture: string) {
+    if (cameraEnabled) setCameraEnabled(false);
+    if (gesture === "celebrate") playCelebration();
+    else if (gesture === "nod" || gesture === "shakeHead" || gesture === "wave" || gesture === "explain" || gesture === "point") playMotion(gesture);
+  }
+  function handleSpeechLevel(level: number) {
+    orchestratorRef.current?.setSpeechLevel(level);
+  }
+
   return (
     <main className="aura-app">
       <header className="topbar">
@@ -673,6 +683,13 @@ function App() {
           <p>Your world. Your companion. Your connection.</p>
         </div>
         <div className="avatar-label"><span className="status-dot" />{avatarReady ? "Avatar ready" : "Loading..."}</div>
+        <CompanionChat
+          onConversationState={setConversationState}
+          onEmotion={setCompanionEmotion}
+          onExpression={setExpression}
+          onGesture={handleChatGesture}
+          onSpeechLevel={handleSpeechLevel}
+        />
 
         {showControls && <div className="control-dock">
           <section className="control-section">
