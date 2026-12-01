@@ -169,11 +169,15 @@ export default function CompanionChat({
     utterance.rate = kind === "gasp" ? 1.08 : kind === "sigh" ? 0.82 : 0.94;
     utterance.pitch = kind === "laugh" || kind === "soft_laugh" ? 1.2 : 1.04;
     utterance.volume = Math.max(0.25, Math.min(1, intensity));
-    utterance.onstart = () => onConversationState("speaking");
     utterance.onend = () => resolve();
     utterance.onerror = () => resolve();
     window.speechSynthesis.speak(utterance);
   });
+
+  const playClosingVocalization = (kind: Reply["plan"]["vocalizations"][number]["kind"], intensity: number, speechLanguage: string) => {
+    onConversationState("speaking");
+    void playVocalization(kind, intensity, speechLanguage).finally(() => onConversationState("idle"));
+  };
 
   const speak = async (
     text: string,
@@ -188,6 +192,7 @@ export default function CompanionChat({
     }
     const reaction = vocalizations.find(item => item.kind !== "none");
     if (reaction?.placement === "before") {
+      onConversationState("speaking");
       await playVocalization(reaction.kind, reaction.intensity, speechLanguage);
     }
     if (speechLanguage !== "auto" && speechLanguage !== "English") {
@@ -200,7 +205,7 @@ export default function CompanionChat({
         }, 650);
         visemeTimersRef.current.push(timer);
       } else if (reaction?.placement === "after") {
-        window.setTimeout(() => { void playVocalization(reaction.kind, reaction.intensity, speechLanguage); }, 250);
+        window.setTimeout(() => playClosingVocalization(reaction.kind, reaction.intensity, speechLanguage), 250);
       }
       return;
     }
@@ -243,7 +248,7 @@ export default function CompanionChat({
         onEmotion("neutral");
         analyser.disconnect();
         if (reaction?.placement === "after") {
-          window.setTimeout(() => { void playVocalization(reaction.kind, reaction.intensity, speechLanguage); }, 180);
+          window.setTimeout(() => playClosingVocalization(reaction.kind, reaction.intensity, speechLanguage), 180);
         }
       };
       const measure = () => {
