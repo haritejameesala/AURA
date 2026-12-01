@@ -41,7 +41,7 @@ function calculateHandRetargetPose(result: any, mirror: boolean): ExternalPose {
     if (label !== "Left" && label !== "Right") return;
     // MediaPipe handedness assumes mirrored selfie input. Our video element is
     // processed unmirrored, so swap labels for anatomical avatar-side mapping.
-    const side = (label === "Left") !== mirror ? "left" : "right";
+    const side = (label === "Left") !== mirror ? "right" : "left";
     const setFinger = (finger:string, ids:[number,number,number,number]) => {
       const [mcp,pip,dip,tip] = ids;
       pose[`${side}${finger}Proximal`] = [jointCurl(points, finger === "Thumb" ? 1 : 0, mcp, pip),0,0];
@@ -633,7 +633,7 @@ function App() {
 
           <section className="control-section">
             <div className="section-title"><span>02</span> LIVE MOTION CAPTURE</div>
-            <div className="tracking-description">Track your body locally and retarget movement to AURA.</div>
+            <div className="tracking-description">Track your body and hand articulation locally and retarget movement to AURA.</div>
             <div className="small-button-row tracking-modes">
               <button className={trackingMode === "mirror" ? "selected" : ""} onClick={() => setTrackingMode("mirror")}>Exact Mirror</button>
               <button className={trackingMode === "dance" ? "selected" : ""} onClick={() => setTrackingMode("dance")}>Intelligent Co-Dance</button>
