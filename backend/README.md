@@ -10,7 +10,7 @@ FastAPI bridge between the AURA browser client and a local Ollama model.
 ## Windows PowerShell setup
 ```powershell
 cd D:\other_than_downloads\AURA
-py -3.13 -m venv .venv
+py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r backend\requirements.txt
 if (!(Test-Path backend\.env)) { Copy-Item backend\.env.example backend\.env }
