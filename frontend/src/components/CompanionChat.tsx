@@ -44,6 +44,23 @@ type Props = {
 };
 
 const API = (import.meta as any).env?.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+async function fetchChatWithRetry(url: string, init: RequestInit, attempts = 2): Promise<Response> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      const response = await fetch(url, init);
+      if (![502, 503, 504].includes(response.status) || attempt === attempts - 1) return response;
+      lastError = new Error(`Temporary local model error (${response.status})`);
+    } catch (error) {
+      if ((error as Error).name === "AbortError") throw error;
+      lastError = error;
+      if (attempt === attempts - 1) throw error;
+    }
+    await new Promise(resolve => window.setTimeout(resolve, 800 * (attempt + 1)));
+  }
+  throw lastError instanceof Error ? lastError : new Error("Local AI request failed");
+}
+
 const starter: Message[] = [
   { role: "assistant", content: "Hey! I'm AURA. Talk to me or type anything — I'm right here." },
 ];
@@ -461,7 +478,7 @@ export default function CompanionChat({
     const controller = new AbortController();
     requestRef.current = controller;
     try {
-      const response = await fetch(`${API}/api/chat`, {
+      const response = await fetchChatWithRetry(`${API}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
