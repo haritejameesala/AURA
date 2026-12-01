@@ -3,7 +3,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin } from "@pixiv/three-vrm";
-import { FilesetResolver, PoseLandmarker, type NormalizedLandmark } from "@mediapipe/tasks-vision";
+import { FilesetResolver, PoseLandmarker, HandLandmarker, type NormalizedLandmark } from "@mediapipe/tasks-vision";
 import * as THREE from "three";
 
 import { MotionEngine, type ExternalPose } from "./engine/MotionEngine";
@@ -22,6 +22,43 @@ const POSE_CONNECTIONS: [number, number][] = [
 
 function pointAngle(a: NormalizedLandmark, b: NormalizedLandmark) {
   return Math.atan2(b.y - a.y, b.x - a.x);
+}
+
+function calculateHandRetargetPose(result: any, mirror: boolean): ExternalPose {
+  const pose: ExternalPose = {};
+  const hands = result?.landmarks ?? [];
+  const handedness = result?.handednesses ?? [];
+  const jointCurl = (points: Array<{x:number;y:number;z:number}>, a:number, b:number, c:number) => {
+    const p = (i:number) => new THREE.Vector3(points[i].x, -points[i].y, points[i].z);
+    const first = p(a).sub(p(b)).normalize();
+    const second = p(c).sub(p(b)).normalize();
+    const interior = Math.acos(THREE.MathUtils.clamp(first.dot(second), -1, 1));
+    return THREE.MathUtils.clamp(Math.PI - interior, 0, 1.25);
+  };
+  hands.forEach((points: Array<{x:number;y:number;z:number}>, index:number) => {
+    if (!points || points.length < 21) return;
+    const label = handedness[index]?.[0]?.categoryName;
+    if (label !== "Left" && label !== "Right") return;
+    // MediaPipe handedness assumes mirrored selfie input. Our video element is
+    // processed unmirrored, so swap labels for anatomical avatar-side mapping.
+    const side = (label === "Left") !== mirror ? "left" : "right";
+    const setFinger = (finger:string, ids:[number,number,number,number]) => {
+      const [mcp,pip,dip,tip] = ids;
+      pose[`${side}${finger}Proximal`] = [jointCurl(points, finger === "Thumb" ? 1 : 0, mcp, pip),0,0];
+      if (finger !== "Thumb") {
+        pose[`${side}${finger}Intermediate`] = [jointCurl(points,mcp,pip,dip),0,0];
+        pose[`${side}${finger}Distal`] = [jointCurl(points,pip,dip,tip),0,0];
+      } else {
+        pose[`${side}ThumbDistal`] = [jointCurl(points,mcp,pip,dip),0,0];
+      }
+    };
+    setFinger("Thumb",[1,2,3,4]);
+    setFinger("Index",[5,6,7,8]);
+    setFinger("Middle",[9,10,11,12]);
+    setFinger("Ring",[13,14,15,16]);
+    setFinger("Little",[17,18,19,20]);
+  });
+  return pose;
 }
 
 function calculateRetargetPose(points: NormalizedLandmark[], mirror: boolean, intelligent: boolean): ExternalPose {
@@ -102,6 +139,7 @@ function PoseCamera({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const landmarkerRef = useRef<PoseLandmarker | null>(null);
+  const handLandmarkerRef = useRef<HandLandmarker | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number>(0);
   const lastVideoTimeRef = useRef(-1);
@@ -198,23 +236,43 @@ function PoseCamera({
           return;
         }
         landmarkerRef.current = landmarker;
-        onStatus("Tracking");
+        try {
+          handLandmarkerRef.current = await HandLandmarker.createFromOptions(vision, {
+            baseOptions: {
+              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+              delegate: "GPU",
+            },
+            runningMode: "VIDEO",
+            numHands: 2,
+            minHandDetectionConfidence: 0.5,
+            minHandPresenceConfidence: 0.5,
+            minTrackingConfidence: 0.5,
+          });
+          console.info("AURA hand tracking enabled (21 landmarks per hand).");
+        } catch (handError) {
+          console.warn("Hand tracking unavailable; continuing with body pose tracking.", handError);
+          handLandmarkerRef.current?.close();
+          handLandmarkerRef.current = null;
+        }
+        onStatus(handLandmarkerRef.current ? "Body + hand tracking" : "Body tracking");
         const loop = () => {
           if (cancelled) return;
           const currentVideo = videoRef.current;
           const detector = landmarkerRef.current;
           if (currentVideo && detector && currentVideo.readyState >= 2 && currentVideo.currentTime !== lastVideoTimeRef.current) {
             lastVideoTimeRef.current = currentVideo.currentTime;
-            const result = detector.detectForVideo(currentVideo, performance.now());
+            const timestamp = performance.now();
+            const result = detector.detectForVideo(currentVideo, timestamp);
             const points = result.landmarks?.[0] ?? null;
+            const handResult = handLandmarkerRef.current?.detectForVideo(currentVideo, timestamp);
             drawPose(points);
             onLandmarks(points);
             if (points) {
-              engineRef.current?.setExternalPose(
-                calculateRetargetPose(points, settingsRef.current.mirror, settingsRef.current.intelligent)
-              );
+              const bodyPose = calculateRetargetPose(points, settingsRef.current.mirror, settingsRef.current.intelligent);
+              const handPose = calculateHandRetargetPose(handResult, settingsRef.current.mirror);
+              engineRef.current?.setExternalPose({ ...bodyPose, ...handPose });
             } else {
-              engineRef.current?.setExternalPose({});
+              engineRef.current?.setExternalPose(calculateHandRetargetPose(handResult, settingsRef.current.mirror));
             }
           }
           rafRef.current = requestAnimationFrame(loop);
@@ -233,6 +291,8 @@ function PoseCamera({
       cancelAnimationFrame(rafRef.current);
       landmarkerRef.current?.close();
       landmarkerRef.current = null;
+      handLandmarkerRef.current?.close();
+      handLandmarkerRef.current = null;
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
       if (videoRef.current) videoRef.current.srcObject = null;
