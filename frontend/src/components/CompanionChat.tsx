@@ -392,14 +392,54 @@ export default function CompanionChat({
       } catch (err) { setError(err instanceof Error ? err.message : "Memory save failed"); }
       return;
     }
+    if (/^(?:please\s+)?(?:what do you remember\??|list my memories|show my memories)$/i.test(text)) {
+      try {
+        const response = await fetch(API + "/api/memory?session_id=" + encodeURIComponent(memorySessionIdRef.current));
+        if (!response.ok) throw new Error("Memory could not be loaded");
+        const data = await response.json() as { memories: SavedMemory[] };
+        const items = data.memories || [];
+        setSavedMemories(items);
+        setMemoryCount(items.length);
+        const summary = items.length
+          ? "Here is what I have saved:\n" + items.map((item, index) => (index + 1) + ". " + item.content).join("\n")
+          : "I don’t have any saved memories for this browser profile yet.";
+        setMessages(current => [...current, { role: "user", content: text }, { role: "assistant", content: summary }]);
+        setDraft("");
+      } catch (err) { setError(err instanceof Error ? err.message : "Could not load memories"); }
+      return;
+    }
+    const forgetMatch = text.match(/^(?:please\s+)?forget\s+(.+)$/i);
+    if (forgetMatch && !/^(everything|all|what you remember|my memories)$/i.test(forgetMatch[1].trim())) {
+      try {
+        const response = await fetch(API + "/api/memory?session_id=" + encodeURIComponent(memorySessionIdRef.current));
+        if (!response.ok) throw new Error("Memory could not be loaded");
+        const data = await response.json() as { memories: SavedMemory[] };
+        const target = forgetMatch[1].trim().toLowerCase();
+        const match = (data.memories || []).find(item => item.content.toLowerCase() === target || item.content.toLowerCase().includes(target));
+        if (!match) {
+          setMessages(current => [...current, { role: "user", content: text }, { role: "assistant", content: "I couldn’t find a saved memory matching that. Ask me what I remember to see the saved list." }]);
+          setDraft("");
+          return;
+        }
+        const deleted = await fetch(API + "/api/memory/" + match.id + "?session_id=" + encodeURIComponent(memorySessionIdRef.current), { method: "DELETE" });
+        if (!deleted.ok) throw new Error("Memory could not be deleted");
+        setSavedMemories(current => current.filter(item => item.id !== match.id));
+        setMemoryCount(current => Math.max(0, current - 1));
+        setMessages(current => [...current, { role: "user", content: text }, { role: "assistant", content: "I’ve forgotten that saved detail." }]);
+        setDraft("");
+      } catch (err) { setError(err instanceof Error ? err.message : "Could not delete memory"); }
+      return;
+    }
     if (/^(?:please\s+)?forget (?:everything|all|what you remember|my memories)$/i.test(text)) {
       try {
-        await fetch(API + "/api/memory?session_id=aura-browser-session", { method: "DELETE" });
+        const response = await fetch(API + "/api/memory?session_id=" + encodeURIComponent(memorySessionIdRef.current), { method: "DELETE" });
+        if (!response.ok) throw new Error("Memory could not be cleared");
         setMemoryCount(0);
-        setMessages(current => [...current, { role: "user", content: text }, { role: "assistant", content: "I've cleared the memories saved in this AURA browser session." }]);
+        setSavedMemories([]);
+        setMessages(current => [...current, { role: "user", content: text }, { role: "assistant", content: "I’ve cleared the memories saved for this browser profile." }]);
         setDraft("");
-        void speak("I've cleared the memories saved in this session.", "gentle");
-      } catch { setError("Could not clear saved memories."); }
+        void speak("I’ve cleared the memories saved for this browser profile.", "gentle");
+      } catch (err) { setError(err instanceof Error ? err.message : "Could not clear saved memories"); }
       return;
     }
     await unlockAudio();
