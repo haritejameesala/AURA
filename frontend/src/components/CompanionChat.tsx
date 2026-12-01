@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 type Emotion = "neutral" | "happy" | "curious" | "concerned" | "sad" | "excited";
 type Expression = "neutral" | "happy" | "angry" | "sad" | "surprised" | "relaxed";
-type Gesture = "none" | "wave" | "nod" | "shakeHead" | "explain" | "point" | "celebrate" | "dance" | "stop";
+type Gesture = "none" | "wave" | "nod" | "shakeHead" | "explain" | "point" | "celebrate" | "dance" | "jump" | "stop";
 type Message = { role: "user" | "assistant"; content: string };
 type Reply = {
   reply: string;
