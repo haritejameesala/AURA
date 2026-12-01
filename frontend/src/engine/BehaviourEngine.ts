@@ -1,4 +1,5 @@
 type EyeTarget = { x: number; y: number };
+type AttentionListener = (pitch: number, yaw: number) => void;
 
 /**
  * AURA's first continuous behaviour layer.
@@ -25,12 +26,15 @@ export class BehaviourEngine {
   ];
   private scheduleIndex = 0;
 
+  constructor(private readonly onAttentionTarget: AttentionListener = () => {}) {}
+
   setEnabled(enabled: boolean) {
     this.enabled = enabled;
     if (!enabled) {
       this.state = "user";
       this.target.x = 0;
       this.target.y = 0;
+      this.onAttentionTarget(0, 0);
     }
   }
 
@@ -40,7 +44,12 @@ export class BehaviourEngine {
 
   update(delta: number, output: EyeTarget) {
     const dt = Math.min(Math.max(delta, 0), 0.05);
-    if (!this.enabled) return;
+    if (!this.enabled) {
+      output.x = 0;
+      output.y = 0;
+      this.onAttentionTarget(0, 0);
+      return;
+    }
 
     this.elapsed += dt;
     if (this.elapsed >= this.nextDecision) {
@@ -76,5 +85,6 @@ export class BehaviourEngine {
 
     output.x = this.target.x;
     output.y = this.target.y;
+    this.onAttentionTarget(this.target.x, this.target.y);
   }
 }
