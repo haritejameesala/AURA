@@ -17,12 +17,12 @@ export type ExternalPose = Pose;
 const motions: Record<string, Motion> = {
   wave: { duration: 2.25, frames: [
     { time: 0, pose: {} },
-    { time: 0.32, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,Math.PI,0], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], hips: [0,0.015,0.015] } },
-    { time: 0.62, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,Math.PI,0], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], spine: [0.015,0.015,0], hips: [0,0.025,0.02] } },
-    { time: 0.92, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,Math.PI,0], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], chest: [0,0.02,0] } },
-    { time: 1.22, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,Math.PI,0], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0] } },
-    { time: 1.52, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,Math.PI,0], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0] } },
-    { time: 1.82, pose: { leftShoulder: [0.02,0,0.04], leftUpperArm: [-0.08,0.04,0.48], leftLowerArm: [0.72,Math.PI,0], leftHand: [0,0,0] } },
+    { time: 0.32, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,0,0], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], hips: [0,0.015,0.015] } },
+    { time: 0.62, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,0,0], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], spine: [0.015,0.015,0], hips: [0,0.025,0.02] } },
+    { time: 0.92, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,0,0], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], chest: [0,0.02,0] } },
+    { time: 1.22, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,0,0], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0] } },
+    { time: 1.52, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,0,0], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0] } },
+    { time: 1.82, pose: { leftShoulder: [0.02,0,0.04], leftUpperArm: [-0.08,0.04,0.48], leftLowerArm: [0.72,0,0], leftHand: [0,0,0] } },
     { time: 2.25, pose: {} },
   ]},
   raiseLeft: { duration: 1.2, frames: [
@@ -102,7 +102,7 @@ const relaxedPose: Pose = {
 export class MotionEngine {
   private bones = new Map<BoneName, THREE.Object3D>();
   private baseRotations = new Map<BoneName, THREE.Euler>();
-  private rigDiagnostics = { available: [] as string[], missing: [] as string[], segmentLengths: {} as Record<string, number> };
+  private rigDiagnostics = { available: [] as string[], missing: [] as string[], segmentLengths: {} as Record<string, number>, armAxes: {} as Record<string, Record<string, number[]>> };
   private sequence: string[] = [];
   private sequenceIndex = 0;
   private elapsed = 0;
@@ -134,8 +134,10 @@ export class MotionEngine {
       available: rig.available,
       missing: rig.missing,
       segmentLengths: rig.segmentLengths,
+      armAxes: rig.armAxes,
     };
     console.log("AURA calibrated VRM rig:", this.rigDiagnostics);
+    console.table(this.rigDiagnostics.armAxes);
   }
 
   setBehaviourPose(pose: Pose) {
