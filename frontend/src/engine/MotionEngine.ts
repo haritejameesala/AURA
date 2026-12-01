@@ -151,6 +151,7 @@ export class MotionEngine {
     armAxes: {} as Record<string, Record<string, number[]>>,
     limbAxes: {} as Record<string, { restDirection: number[]; restAngle: number; axis: "x" | "y" | "z"; response: number; sign: number }>,
   };
+  private palmRollOffsets: Record<string, number> = { leftHand: 0, rightHand: 0 };
   private sequence: string[] = [];
   private sequenceIndex = 0;
   private elapsed = 0;
@@ -185,7 +186,12 @@ export class MotionEngine {
       armAxes: rig.armAxes,
       limbAxes: rig.limbAxes,
     };
+    this.palmRollOffsets = {
+      leftHand: rig.armAxes.left?.palmForwardRollEulerX?.[0] ?? 0,
+      rightHand: rig.armAxes.right?.palmForwardRollEulerX?.[0] ?? 0,
+    };
     console.log("AURA calibrated VRM rig:", this.rigDiagnostics);
+    console.log("AURA calibrated palm-forward wrist offsets (radians):", this.palmRollOffsets);
     console.table(this.rigDiagnostics.armAxes);
     console.log("AURA measured limb rest axes (X/Y/Z perturbation probe):");
     console.table(this.rigDiagnostics.limbAxes);
@@ -449,6 +455,12 @@ export class MotionEngine {
         ];
       }
 
+      // Use the measured +/- ~90 degree wrist roll around the forearm axis.
+      // This is a local-X correction, not a guessed 180 degree local-Y flip.
+      // Preserve exact hand rotations supplied by live motion capture.
+      if (this.externalPose === null && (name === "leftHand" || name === "rightHand")) {
+        offset = [offset[0] + this.palmRollOffsets[name], offset[1], offset[2]];
+      }
       const safeOffset = constrainJointOffset(name, offset);
       const response = getJointResponse(name);
       if (name === "leftLowerArm" || name === "rightLowerArm") {
