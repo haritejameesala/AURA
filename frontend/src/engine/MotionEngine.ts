@@ -229,6 +229,15 @@ export class MotionEngine {
         THREE.MathUtils.lerp(a[2],b[2],t),
       ];
     }
+    // Wave palm orientation is derived from this avatar's measured normalized
+    // hand geometry. Keep elbow flexion on Z and wrist rotation neutral.
+    if (this.activeMotionName === "wave" && result.leftLowerArm) {
+      const calibratedRoll = this.rigDiagnostics.armAxes.left?.palmForwardRollRadians?.[0];
+      if (Number.isFinite(calibratedRoll)) {
+        result.leftLowerArm = [calibratedRoll as number, result.leftLowerArm[1], result.leftLowerArm[2]];
+      }
+    }
+
     // Layer a small, continuous weight transfer onto every authored action.
     // Dance and celebration receive a stronger full-body groove below.
     const phase = this.elapsed * (this.activeMotionName === "dance" ? 2.1 : 1.65);
