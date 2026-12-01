@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 type Emotion = "neutral" | "happy" | "curious" | "concerned" | "sad" | "excited";
 type Expression = "neutral" | "happy" | "angry" | "sad" | "surprised" | "relaxed";
-type Gesture = "none" | "wave" | "nod" | "shakeHead" | "explain" | "point" | "celebrate";
+type Gesture = "none" | "wave" | "nod" | "shakeHead" | "explain" | "point" | "celebrate" | "dance" | "stop";
 type Message = { role: "user" | "assistant"; content: string };
 type Reply = {
   reply: string;
@@ -45,6 +45,7 @@ export default function CompanionChat({
   const messagesRef = useRef(messages);
   const requestRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
+  const speechTimerRef = useRef<number | null>(null);
   messagesRef.current = messages;
 
   useEffect(() => {
@@ -58,6 +59,7 @@ export default function CompanionChat({
     return () => {
       mountedRef.current = false;
       requestRef.current?.abort();
+      if (speechTimerRef.current !== null) window.clearTimeout(speechTimerRef.current);
       window.speechSynthesis?.cancel();
       recognitionRef.current?.stop?.();
       onSpeechLevel(0);
@@ -141,7 +143,9 @@ export default function CompanionChat({
       onExpression(data.plan?.expression || "neutral");
       if (data.plan?.gesture && data.plan.gesture !== "none") onGesture(data.plan.gesture);
       const delay = Math.min(1200, Math.max(0, data.plan?.pause_ms || 0));
-      window.setTimeout(() => {
+      if (speechTimerRef.current !== null) window.clearTimeout(speechTimerRef.current);
+      speechTimerRef.current = window.setTimeout(() => {
+        speechTimerRef.current = null;
         if (mountedRef.current) speak(data.reply, data.plan?.delivery || "conversational");
       }, delay);
     } catch (err) {
@@ -210,6 +214,8 @@ export default function CompanionChat({
 
   const stopSpeaking = () => {
     window.speechSynthesis?.cancel();
+    if (speechTimerRef.current !== null) window.clearTimeout(speechTimerRef.current);
+    speechTimerRef.current = null;
     requestRef.current?.abort();
     onSpeechLevel(0);
     onConversationState("idle");
@@ -239,7 +245,7 @@ export default function CompanionChat({
         <input value={draft} onChange={e => setDraft(e.target.value)} placeholder={listening ? "Listening…" : "Message AURA…"} disabled={busy} />
         <button type="submit" className="chat-send" disabled={busy || !draft.trim()}>↑</button>
       </form>
-      <div className="chat-footnote">Local Llama · Browser voice output (temporary)</div>
+      <div className="chat-footnote">Local Qwen · Browser voice output (temporary)</div>
     </aside>
   );
 }
