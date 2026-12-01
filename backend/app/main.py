@@ -23,22 +23,21 @@ app.add_middleware(
 
 def classify_avatar_action(text: str) -> str | None:
     value = text.lower().strip()
-    if re.search(r"\b(stop|freeze|cancel)\\b.*\\b(danc|mov|animat|gesture)|\\b(stop dancing|stop moving|stop animation)\\b", value):
+    if re.search(r"(?<![a-z])(stop|freeze|cancel)(?![a-z]).*(dance|move|animation|gesture)", value) or re.search(r"(?<![a-z])(stop dancing|stop moving|stop animation)(?![a-z])", value):
         return "stop"
-    if re.search(r"\b(dance|dancing|groove|boogie)\\b", value):
+    if re.search(r"(?<![a-z])(dance|dancing|groove|boogie)(?![a-z])", value):
         return "dance"
-    if re.search(r"\b(wave|say hi|greet me)\\b", value):
+    if re.search(r"(?<![a-z])(wave|say hi|greet me)(?![a-z])", value):
         return "wave"
-    if re.search(r"\b(celebrate|congratulate|yay)\\b", value):
+    if re.search(r"(?<![a-z])(celebrate|congratulate|yay)(?![a-z])", value):
         return "celebrate"
-    if re.search(r"\b(nod|agree with me)\\b", value):
+    if re.search(r"(?<![a-z])(nod|agree with me)(?![a-z])", value):
         return "nod"
-    if re.search(r"\b(shake your head|shake head)\\b", value):
+    if re.search(r"(?<![a-z])(shake your head|shake head)(?![a-z])", value):
         return "shakeHead"
-    if re.search(r"\b(point at|point to)\\b", value):
+    if re.search(r"(?<![a-z])(point at|point to)(?![a-z])", value):
         return "point"
     return None
-
 
 def extract_json(raw: str) -> dict[str, Any]:
     text = raw.strip()
