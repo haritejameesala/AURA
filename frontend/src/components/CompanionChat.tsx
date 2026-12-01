@@ -140,7 +140,10 @@ export default function CompanionChat({
       let analyser: AnalyserNode | null = null;
       let source: MediaElementAudioSourceNode | null = null;
       let frame = 0;
+      let finished = false;
       const finish = () => {
+        if (finished) return;
+        finished = true;
         cancelAnimationFrame(frame);
         onSpeechLevel(0);
         onConversationState("idle");
@@ -150,6 +153,7 @@ export default function CompanionChat({
         if (audioRef.current === audio) audioRef.current = null;
       };
       audio.onended = finish;
+      audio.onpause = finish;
       audio.onerror = finish;
       if (AudioContextCtor) {
         context = new AudioContextCtor();
