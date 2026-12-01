@@ -56,6 +56,9 @@ export default function CompanionChat({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const streamSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const recordingChunksRef = useRef<Blob[]>([]);
   messagesRef.current = messages;
 
   useEffect(() => {
@@ -76,6 +79,8 @@ export default function CompanionChat({
       streamSourcesRef.current.forEach(source => { try { source.stop(); } catch { /* already stopped */ } });
       streamSourcesRef.current.clear();
       recognitionRef.current?.stop?.();
+      recorderRef.current?.stop();
+      micStreamRef.current?.getTracks().forEach(track => track.stop());
       onSpeechLevel(0);
       onConversationState("idle");
     };
@@ -307,17 +312,81 @@ export default function CompanionChat({
     }
   };
 
-  const toggleMic = () => {
-    unlockAudio();
+  const toggleMic = async () => {
+    void unlockAudio();
     if (listening) {
-      recognitionRef.current?.stop?.();
+      if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+      else recognitionRef.current?.stop?.();
       setListening(false);
-      onConversationState("idle");
       return;
     }
+
+    // Prefer local, offline transcription. Browser recognition is a fallback.
+    if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined") {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        micStreamRef.current = stream;
+        const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find(type => MediaRecorder.isTypeSupported(type));
+        const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+        recorderRef.current = recorder;
+        recordingChunksRef.current = [];
+        recorder.ondataavailable = event => {
+          if (event.data.size) recordingChunksRef.current.push(event.data);
+        };
+        recorder.onstop = async () => {
+          stream.getTracks().forEach(track => track.stop());
+          micStreamRef.current = null;
+          setListening(false);
+          onConversationState("thinking");
+          const blob = new Blob(recordingChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+          if (!blob.size) {
+            onConversationState("idle");
+            return;
+          }
+          try {
+            const form = new FormData();
+            const ext = (recorder.mimeType || "").includes("mp4") ? "m4a" : "webm";
+            form.append("audio", blob, "aura-recording." + ext);
+            form.append("language", "en");
+            const response = await fetch(API + "/api/transcribe", { method: "POST", body: form });
+            if (!response.ok) {
+              const data = await response.json().catch(() => ({}));
+              throw new Error(data.detail || "Local transcription unavailable");
+            }
+            const data = await response.json() as { text?: string };
+            if (data.text?.trim()) {
+              setDraft(data.text.trim());
+              onConversationState("idle");
+              void send(data.text.trim());
+              return;
+            }
+            throw new Error("I couldn't detect speech in that recording.");
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "Local transcription failed";
+            setError(message + " · trying browser recognition");
+            startBrowserRecognition();
+          }
+        };
+        recorder.start(250);
+        setListening(true);
+        setError("");
+        onConversationState("listening");
+        setStatus("Listening · local offline STT");
+        return;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Microphone unavailable";
+        setError(message);
+      }
+    }
+    startBrowserRecognition();
+  };
+
+  const startBrowserRecognition = () => {
     const SpeechRecognitionCtor = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRecognitionCtor) {
-      setError("Speech recognition is unavailable in this browser. Try Chrome or type your message.");
+      setListening(false);
+      onConversationState("idle");
+      setError("Local STT is not installed and browser speech recognition is unavailable. Install backend/requirements-stt.txt or type your message.");
       return;
     }
     const recognition = new SpeechRecognitionCtor();
