@@ -695,6 +695,7 @@ function App() {
           <p>Your world. Your companion. Your connection.</p>
         </div>
         <div className="avatar-label"><span className="status-dot" />{avatarReady ? "Avatar ready" : "Loading..."}</div>
+        <MusicReactivePlayer onPose={handleMusicPose} />
         <CompanionChat
           onConversationState={setConversationState}
           onEmotion={setCompanionEmotion}
