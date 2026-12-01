@@ -83,12 +83,12 @@ export default function CompanionChat({
     try { localStorage.setItem("aura.chat.messages.v1", JSON.stringify(messages.slice(-40))); } catch { /* storage may be disabled */ }
   }, [messages, busy]);
 
-  const unlockAudio = () => {
+  const unlockAudio = async () => {
     try {
       const AudioContextCtor = window.AudioContext || (window as any).webkitAudioContext;
       if (!AudioContextCtor) return;
       if (!audioContextRef.current) audioContextRef.current = new AudioContextCtor();
-      if (audioContextRef.current.state === "suspended") void audioContextRef.current.resume();
+      if (audioContextRef.current.state === "suspended") await audioContextRef.current.resume();
     } catch { /* Browser speech remains available as fallback. */ }
   };
 
@@ -97,7 +97,7 @@ export default function CompanionChat({
       onConversationState("idle");
       return;
     }
-    unlockAudio();
+    void unlockAudio();
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     const voices = window.speechSynthesis.getVoices();
@@ -118,9 +118,10 @@ export default function CompanionChat({
       onConversationState("idle");
       onEmotion("neutral");
     };
-    utterance.onerror = () => {
+    utterance.onerror = (event) => {
       onSpeechLevel(0);
       onConversationState("idle");
+      setStatus("Browser voice error · " + event.error);
     };
     window.speechSynthesis.speak(utterance);
   };
@@ -140,7 +141,7 @@ export default function CompanionChat({
         body: JSON.stringify({ text, delivery, voice: "af_heart" }),
         signal: speechController.signal,
       });
-      if (!response.ok) throw new Error("Local neural voice unavailable");
+      if (!response.ok) { const detail = await response.text(); throw new Error("Kokoro HTTP " + response.status + ": " + detail.slice(0, 180)); }
       const blob = await response.blob();
       if (!mountedRef.current) return;
       const url = URL.createObjectURL(blob);
@@ -199,7 +200,8 @@ export default function CompanionChat({
     } catch (error) {
       if ((error as Error).name === "AbortError") return;
       // Keep AURA usable on machines where Kokoro is not installed yet.
-      setStatus("Neural voice unavailable · browser fallback");
+      const reason = error instanceof Error ? error.message : "unknown audio error";
+      setStatus("Voice fallback · " + reason.slice(0, 72));
       browserSpeak(text, delivery);
     }
   };
@@ -207,7 +209,7 @@ export default function CompanionChat({
   const send = async (raw: string) => {
     const text = raw.trim();
     if (!text || busy) return;
-    unlockAudio();
+    await unlockAudio();
     window.speechSynthesis?.cancel();
     audioRef.current?.pause();
     audioRef.current = null;
@@ -315,6 +317,25 @@ export default function CompanionChat({
     recognition.start();
   };
 
+  const testVoice = () => {
+    if (!("speechSynthesis" in window)) {
+      setError("This browser does not provide speech synthesis.");
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance("Hello! This is AURA's audio test. Can you hear me?");
+    utterance.lang = "en-US";
+    utterance.rate = 0.96;
+    utterance.pitch = 1.08;
+    utterance.onstart = () => setStatus("Audio output test is playing");
+    utterance.onend = () => setStatus("Audio test finished");
+    utterance.onerror = (event) => {
+      setStatus("Audio test failed · " + event.error);
+      setError("Browser audio test failed: " + event.error + ". Check Windows output device, browser tab mute and site sound permissions.");
+    };
+    window.speechSynthesis.speak(utterance);
+  };
+
   const stopSpeaking = () => {
     window.speechSynthesis?.cancel();
     speechRequestRef.current?.abort();
@@ -332,6 +353,7 @@ export default function CompanionChat({
       <div className="aura-chat-head">
         <div className="aura-chat-title"><span className="chat-orb">✦</span><div><strong>Talk to AURA</strong><small>{status}</small></div></div>
         <div className="chat-head-actions">
+          <button className="chat-icon" title="Test your speakers" onClick={testVoice}>🔊</button>
           <button className={voiceEnabled ? "chat-icon active" : "chat-icon"} title="Toggle spoken replies" onClick={() => setVoiceEnabled(v => !v)}>{voiceEnabled ? "♫" : "♪"}</button>
           <button className="chat-icon" title="Stop speaking" onClick={stopSpeaking}>■</button>
         </div>
