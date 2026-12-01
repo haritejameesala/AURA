@@ -130,8 +130,9 @@ export default function CompanionChat({
     const requestedLocale = localeByLanguage[languageCode] || "en-IN";
     const matching = voices.filter(v => v.lang.toLowerCase().startsWith(requestedLocale.slice(0, 2).toLowerCase()));
     const preferred = matching.find(v => /female|zira|samantha|aria|jenny/i.test(v.name)) || matching[0]
-      || voices.find(v => /female|zira|samantha|aria|jenny|google uk english female/i.test(v.name))
-      || voices.find(v => /^en/i.test(v.lang));
+      || (languageCode === "English"
+        ? voices.find(v => /female|zira|samantha|aria|jenny|google uk english female/i.test(v.name)) || voices.find(v => /^en/i.test(v.lang))
+        : undefined);
     if (preferred) utterance.voice = preferred;
     utterance.lang = preferred?.lang || requestedLocale;
     utterance.rate = delivery === "gentle" || delivery === "empathetic" ? 0.91
