@@ -17,11 +17,11 @@ export type ExternalPose = Pose;
 const motions: Record<string, Motion> = {
   wave: { duration: 2.25, frames: [
     { time: 0, pose: {} },
-    { time: 0.32, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.536,0,1.28], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], hips: [0,0.015,0.015] } },
-    { time: 0.62, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.536,0,1.28], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], spine: [0.015,0.015,0], hips: [0,0.025,0.02] } },
-    { time: 0.92, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.536,0,1.28], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], chest: [0,0.02,0] } },
-    { time: 1.22, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.536,0,1.28], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0] } },
-    { time: 1.52, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.536,0,1.28], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0] } },
+    { time: 0.32, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [0,0,1.28], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], hips: [0,0.015,0.015] } },
+    { time: 0.62, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [0,0,1.28], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], spine: [0.015,0.015,0], hips: [0,0.025,0.02] } },
+    { time: 0.92, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [0,0,1.28], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], chest: [0,0.02,0] } },
+    { time: 1.22, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [0,0,1.28], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0] } },
+    { time: 1.52, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [0,0,1.28], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0] } },
     { time: 1.82, pose: { leftShoulder: [0.02,0,0.04], leftUpperArm: [-0.08,0.04,0.48], leftLowerArm: [0.80,0,0.72], leftHand: [0,0,0] } },
     { time: 2.25, pose: {} },
   ]},
@@ -151,7 +151,7 @@ export class MotionEngine {
     armAxes: {} as Record<string, Record<string, number[]>>,
     limbAxes: {} as Record<string, { restDirection: number[]; restAngle: number; axis: "x" | "y" | "z"; response: number; sign: number }>,
   };
-  private palmRollOffsets: Record<string, number> = { leftHand: 0, rightHand: 0 };
+
   private sequence: string[] = [];
   private sequenceIndex = 0;
   private elapsed = 0;
@@ -185,10 +185,6 @@ export class MotionEngine {
       segmentLengths: rig.segmentLengths,
       armAxes: rig.armAxes,
       limbAxes: rig.limbAxes,
-    };
-    this.palmRollOffsets = {
-      leftHand: rig.armAxes.left?.palmForwardRollEulerX?.[0] ?? 0,
-      rightHand: rig.armAxes.right?.palmForwardRollEulerX?.[0] ?? 0,
     };
     console.log("AURA calibrated VRM rig:", this.rigDiagnostics);
     console.log("AURA calibrated palm-forward wrist offsets (radians):", this.palmRollOffsets);
@@ -286,20 +282,6 @@ export class MotionEngine {
         THREE.MathUtils.lerp(a[2],b[2],t),
       ];
     }
-    // Apply each side's measured palm-forward roll only to gestures that expose
-    // the hand. Elbow flexion stays on Z and wrist rotation remains neutral.
-    const palmFacingMotions = new Set(["wave", "point", "explain", "raiseLeft", "raiseRight"]);
-    if (palmFacingMotions.has(this.activeMotionName)) {
-      for (const side of ["left", "right"] as const) {
-        const boneName = `${side}LowerArm`;
-        const current = result[boneName];
-        const calibratedRoll = this.rigDiagnostics.armAxes[side]?.palmForwardRollEulerX?.[0];
-        if (current && Number.isFinite(calibratedRoll)) {
-          result[boneName] = [calibratedRoll as number, current[1], current[2]];
-        }
-      }
-    }
-
     // Layer a small, continuous weight transfer onto every authored action.
     // Dance and celebration receive a stronger full-body groove below.
     const phase = this.elapsed * (this.activeMotionName === "dance" ? 2.1 : 1.65);
@@ -455,12 +437,6 @@ export class MotionEngine {
         ];
       }
 
-      // Use the measured +/- ~90 degree wrist roll around the forearm axis.
-      // This is a local-X correction, not a guessed 180 degree local-Y flip.
-      // Preserve exact hand rotations supplied by live motion capture.
-      if (this.externalPose === null && (name === "leftHand" || name === "rightHand")) {
-        offset = [offset[0] + this.palmRollOffsets[name], offset[1], offset[2]];
-      }
       const safeOffset = constrainJointOffset(name, offset);
       const response = getJointResponse(name);
       if (name === "leftLowerArm" || name === "rightLowerArm") {
@@ -474,6 +450,22 @@ export class MotionEngine {
           base.order,
         );
         const targetQuaternion = new THREE.Quaternion().setFromEuler(targetEuler);
+        // The calibration measures the palm normal in the lower-arm's local
+        // frame. Apply that roll exactly once as a local-axis quaternion on the
+        // forearm, only while a palm-presenting gesture is active.
+        const side = name.startsWith("left") ? "left" : "right";
+        const palmFacingMotion = this.externalPose === null
+          && new Set(["wave", "point", "explain", "raiseLeft", "raiseRight"]).has(this.activeMotionName);
+        const measuredRoll = palmFacingMotion
+          ? this.rigDiagnostics.armAxes[side]?.palmForwardRollEulerX?.[0] ?? 0
+          : 0;
+        if (measuredRoll !== 0) {
+          const roll = new THREE.Quaternion().setFromAxisAngle(
+            new THREE.Vector3(1, 0, 0),
+            measuredRoll * this.actionWeight,
+          );
+          targetQuaternion.multiply(roll);
+        }
         const alpha = 1 - Math.exp(-response * dt);
         bone.quaternion.slerp(targetQuaternion, alpha);
       } else {
