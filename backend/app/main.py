@@ -11,7 +11,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
 from .prompts import SYSTEM_PROMPT
-from .schemas import ChatRequest, ChatResponse, SpeechPlan, SpeechRequest
+from .schemas import ChatRequest, ChatResponse, SpeechPlan, SpeechRequest, MemoryCreateRequest, MemoryCreateRequest
 from .memory import list_memories, add_memory, delete_memory, clear_memories
 
 logging.basicConfig(level=logging.INFO)
@@ -211,13 +211,14 @@ async def chat(payload: ChatRequest):
         raise HTTPException(status_code=502, detail="The local model returned an invalid response. Try again.") from exc
 
 @app.get("/api/memory")
-async def get_memory(session_id: str = "aura-browser-session"):
-    return {"memories": list_memories(session_id)}
+async def get_memory(session_id: str = "aura-browser-session", limit: int = 30):
+    safe_limit = max(1, min(limit, 100))
+    return {"memories": list_memories(session_id, safe_limit)}
 
 @app.post("/api/memory")
-async def create_memory(payload: dict):
-    session_id = str(payload.get("session_id", "aura-browser-session"))[:120]
-    content = str(payload.get("content", "")).strip()
+async def create_memory(payload: MemoryCreateRequest):
+    session_id = payload.session_id
+    content = payload.content.strip()
     try:
         return {"memory": add_memory(session_id, content)}
     except ValueError as exc:
