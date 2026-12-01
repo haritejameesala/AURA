@@ -54,6 +54,7 @@ export default function CompanionChat({
   const speechTimerRef = useRef<number | null>(null);
   const speechRequestRef = useRef<AbortController | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
   messagesRef.current = messages;
 
   useEffect(() => {
@@ -82,11 +83,21 @@ export default function CompanionChat({
     try { localStorage.setItem("aura.chat.messages.v1", JSON.stringify(messages.slice(-40))); } catch { /* storage may be disabled */ }
   }, [messages, busy]);
 
+  const unlockAudio = () => {
+    try {
+      const AudioContextCtor = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioContextCtor) return;
+      if (!audioContextRef.current) audioContextRef.current = new AudioContextCtor();
+      if (audioContextRef.current.state === "suspended") void audioContextRef.current.resume();
+    } catch { /* Browser speech remains available as fallback. */ }
+  };
+
   const browserSpeak = (text: string, delivery: Reply["plan"]["delivery"]) => {
     if (!("speechSynthesis" in window)) {
       onConversationState("idle");
       return;
     }
+    unlockAudio();
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     const voices = window.speechSynthesis.getVoices();
@@ -136,7 +147,7 @@ export default function CompanionChat({
       const audio = new Audio(url);
       audioRef.current = audio;
       const AudioContextCtor = window.AudioContext || (window as any).webkitAudioContext;
-      let context: AudioContext | null = null;
+      let context: AudioContext | null = audioContextRef.current;
       let analyser: AnalyserNode | null = null;
       let frame = 0;
       let finished = false;
@@ -147,7 +158,7 @@ export default function CompanionChat({
         onSpeechLevel(0);
         onConversationState("idle");
         onEmotion("neutral");
-        if (context) void context.close();
+        // Keep the unlocked AudioContext alive for the next response.
         URL.revokeObjectURL(url);
         if (audioRef.current === audio) audioRef.current = null;
       };
@@ -155,7 +166,9 @@ export default function CompanionChat({
       audio.onpause = finish;
       audio.onerror = finish;
       if (AudioContextCtor) {
-        context = new AudioContextCtor();
+        context = context || new AudioContextCtor();
+        audioContextRef.current = context;
+        if (context.state === "suspended") await context.resume();
         analyser = context.createAnalyser();
         analyser.fftSize = 512;
         const source = context.createMediaElementSource(audio);
@@ -186,6 +199,7 @@ export default function CompanionChat({
     } catch (error) {
       if ((error as Error).name === "AbortError") return;
       // Keep AURA usable on machines where Kokoro is not installed yet.
+      setStatus("Neural voice unavailable · browser fallback");
       browserSpeak(text, delivery);
     }
   };
@@ -193,6 +207,7 @@ export default function CompanionChat({
   const send = async (raw: string) => {
     const text = raw.trim();
     if (!text || busy) return;
+    unlockAudio();
     window.speechSynthesis?.cancel();
     audioRef.current?.pause();
     audioRef.current = null;
@@ -252,6 +267,7 @@ export default function CompanionChat({
   };
 
   const toggleMic = () => {
+    unlockAudio();
     if (listening) {
       recognitionRef.current?.stop?.();
       setListening(false);
