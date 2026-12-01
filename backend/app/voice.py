@@ -69,7 +69,7 @@ def iter_speech_frames(text: str, voice: str = "af_heart", speed: float = 1.0):
 
     pipeline = _load_pipeline()
     with _inference_lock:
-        for index, (_, _, audio) in enumerate(pipeline(text, voice=voice, speed=speed)):
+        for index, (graphemes, phonemes, audio) in enumerate(pipeline(text, voice=voice, speed=speed)):
             if audio is None:
                 continue
             samples = audio.detach().cpu().numpy() if hasattr(audio, "detach") else np.asarray(audio)
@@ -81,6 +81,7 @@ def iter_speech_frames(text: str, voice: str = "af_heart", speed: float = 1.0):
                 "index": index,
                 "sample_rate": 24000,
                 "samples": int(pcm.size),
+                "phonemes": str(phonemes or ""),
                 "pcm": base64.b64encode(pcm.tobytes()).decode("ascii"),
             }
             yield (json.dumps(frame, separators=(",", ":")) + "\n").encode("utf-8")
