@@ -10,6 +10,7 @@ import { MotionEngine, type ExternalPose } from "./engine/MotionEngine";
 import { BehaviourEngine } from "./engine/BehaviourEngine";
 import { BehaviourOrchestrator, type ConversationState, type CompanionEmotion } from "./engine/BehaviourOrchestrator";
 import CompanionChat from "./components/CompanionChat";
+import MusicReactivePlayer from "./components/MusicReactivePlayer";
 import "./App.css";
 
 type VRMType = any;
@@ -566,6 +567,7 @@ function App() {
       setActiveExpression(expressionMap[companionEmotionRef.current]);
     }
   }, []);
+  const handleMusicPose = useCallback((pose: ExternalPose | null) => engineRef.current?.setExternalPose(pose), []);
   const handleStatus = useCallback((value: string) => setCameraStatus(value), []);
   const handleError = useCallback((value: string) => setCameraError(value), []);
   const handleLandmarks = useCallback((points: NormalizedLandmark[] | null) => {
