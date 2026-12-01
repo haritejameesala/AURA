@@ -6,7 +6,7 @@ def classify_avatar_action(text: str) -> str | None:
     value = text.lower().strip()
     patterns = [
         ("stop", r"(?:stop dancing|stop moving|stop animation|stop the animation|ఆపు|ఆపేయ్|रुको)"),
-        ("dance", r"(?<![a-z])(dance|dancing|groove|boogie)(?![a-z])|నాట్యం చేయి|డాన్స్ చేయి|नाचो"),
+        ("dance", r"(?<![a-z])(dance|dancing|groove|boogie)(?![a-z])|నాట్యం చేయి|డాన్స్ చేయి|డాన్స్ చెయ్యి|డాన్స్ చెయ్|నాట్యం చేయి|నాట్యం చెయ్యి|नाचो"),
         ("jump", r"(?<![a-z])(jump|jumping|hop)(?![a-z])|దూకు|कूदो"),
         ("wave", r"(?<![a-z])(wave|say hi|greet me)(?![a-z])|చేయి ఊపు|हाथ हिलाओ"),
         ("celebrate", r"(?<![a-z])(celebrate|congratulate|yay)(?![a-z])|సెలబ్రేట్ చేయి"),
