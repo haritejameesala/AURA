@@ -8,7 +8,10 @@ from __future__ import annotations
 from functools import lru_cache
 from io import BytesIO
 from threading import Lock
+import logging
 
+
+log = logging.getLogger("aura.voice")
 
 _pipeline_lock = Lock()
 _inference_lock = Lock()
@@ -26,6 +29,16 @@ def _load_pipeline():
         return KPipeline(lang_code="a")
 
 
+def warm_voice() -> None:
+    """Load Kokoro and run a short inference before the first user reply."""
+    pipeline = _load_pipeline()
+    with _inference_lock:
+        for _, _, audio in pipeline("Hello.", voice="af_heart", speed=1.0):
+            if audio is not None:
+                break
+
+
+@lru_cache(maxsize=64)
 def synthesize_wav(text: str, voice: str = "af_heart", speed: float = 1.0) -> bytes:
     """Synthesize English speech into a WAV byte buffer at Kokoro's 24 kHz rate."""
     try:
