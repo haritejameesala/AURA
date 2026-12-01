@@ -61,7 +61,7 @@ export default function CompanionChat({
     fetch(`${API}/health`).then(r => r.json()).then(data => {
       if (!mountedRef.current) return;
       setStatus(data.ollama === "connected" && data.model_available
-        ? `Local AI ready · ${data.model} · ${data.neural_voice_available ? "Kokoro voice" : "browser voice"}`
+        ? `Local AI ready · ${data.model} · ${data.neural_voice_available ? "Kokoro installed" : "browser voice"}`
         : data.ollama === "connected" ? `Model missing · ${data.model}` : "Ollama offline");
     }).catch(() => mountedRef.current && setStatus("Backend not connected"));
     return () => {
