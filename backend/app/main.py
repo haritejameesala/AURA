@@ -7,6 +7,7 @@ import time
 from threading import Thread
 import httpx
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
 from .prompts import SYSTEM_PROMPT
@@ -177,6 +178,33 @@ async def speech(payload: SpeechRequest):
     except Exception as exc:
         log.exception("Neural speech synthesis failed")
         raise HTTPException(status_code=502, detail="Neural voice synthesis failed. Check the Kokoro installation and eSpeak NG.") from exc
+
+
+@app.post("/api/speech/stream")
+async def speech_stream(payload: SpeechRequest):
+    """Stream Kokoro PCM chunks as NDJSON so playback can start early."""
+    from .voice import iter_speech_frames
+    speed = {
+        "gentle": 0.94,
+        "empathetic": 0.95,
+        "excited": 1.08,
+        "playful": 1.04,
+        "serious": 0.98,
+        "conversational": 1.0,
+    }[payload.delivery]
+
+    def frames():
+        try:
+            yield from iter_speech_frames(payload.text, payload.voice, speed)
+        except Exception:
+            log.exception("Streaming neural speech failed")
+            yield (json.dumps({"type": "error", "message": "Kokoro streaming synthesis failed."}) + "\n").encode("utf-8")
+
+    return StreamingResponse(
+        frames(),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
 
 
 if __name__ == "__main__":
