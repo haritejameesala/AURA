@@ -659,6 +659,7 @@ function App() {
     if (cameraEnabled) setCameraEnabled(false);
     if (gesture === "celebrate") playCelebration();
     else if (gesture === "dance") playMotion("dance");
+    else if (gesture === "jump") playMotion("jump");
     else if (gesture === "stop") stopMotion();
     else if (gesture === "nod" || gesture === "shakeHead" || gesture === "wave" || gesture === "explain" || gesture === "point") playMotion(gesture);
   }
