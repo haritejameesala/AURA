@@ -40,3 +40,17 @@ python -m unittest discover -s backend/tests -v
 ```
 
 The action-intent tests cover dance, stop, wave, celebration and unrelated chat messages.
+
+## Optional local neural voice (Kokoro)
+
+The chat API works without the neural voice package. To enable local neural speech, install the optional dependencies in the same virtual environment:
+
+```powershell
+pip install -r backend\requirements-voice.txt
+```
+
+Kokoro's phonemizer requires the eSpeak NG runtime on Windows. Install eSpeak NG from its official Windows release and ensure its executable is available on PATH, then restart the backend. The browser automatically uses its speech-synthesis fallback if the neural endpoint is unavailable.
+
+The default voice is Kokoro's `af_heart` English voice. Speech is returned as WAV audio; the browser analyses the actual playback envelope to drive AURA's mouth-open expression and speaking body motion. This is amplitude-driven lip movement, not yet phoneme-perfect viseme alignment.
+
+Chat history is retained locally in this browser (last 40 messages) using localStorage. It is not uploaded as a permanent account memory.
