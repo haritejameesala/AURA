@@ -664,6 +664,12 @@ function App() {
   }
   function handleSpeechLevel(level: number) {
     orchestratorRef.current?.setSpeechLevel(level);
+    const manager = vrmRef.current?.expressionManager;
+    if (!manager) return;
+    // Audio-envelope lip sync: drive the VRM jaw-open viseme from actual
+    // neural speech amplitude, then blend a small rounded-mouth component.
+    manager.setValue("aa", THREE.MathUtils.clamp(level * 0.92, 0, 0.82));
+    manager.setValue("oh", THREE.MathUtils.clamp(level * 0.22, 0, 0.2));
   }
 
   return (
