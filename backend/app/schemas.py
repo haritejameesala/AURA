@@ -1,0 +1,33 @@
+from typing import Literal
+from pydantic import BaseModel, Field
+
+Emotion = Literal["neutral", "happy", "curious", "concerned", "sad", "excited"]
+Expression = Literal["neutral", "happy", "angry", "sad", "surprised", "relaxed"]
+Gesture = Literal["none", "wave", "nod", "shakeHead", "explain", "point", "celebrate"]
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=12000)
+
+class ChatRequest(BaseModel):
+    messages: list[ChatMessage] = Field(min_length=1, max_length=32)
+    session_id: str = Field(default="default", min_length=1, max_length=120)
+    personality: str = Field(default="warm, youthful, expressive, playful and emotionally attentive", max_length=500)
+
+class Vocalization(BaseModel):
+    kind: Literal["laugh", "chuckle", "gasp", "sigh", "soft_laugh", "none"] = "none"
+    intensity: float = Field(default=0, ge=0, le=1)
+    placement: Literal["before", "during", "after"] = "after"
+
+class SpeechPlan(BaseModel):
+    emotion: Emotion = "neutral"
+    expression: Expression = "neutral"
+    gesture: Gesture = "none"
+    delivery: Literal["conversational", "gentle", "excited", "playful", "serious", "empathetic"] = "conversational"
+    vocalizations: list[Vocalization] = Field(default_factory=list)
+    pause_ms: int = Field(default=0, ge=0, le=1800)
+
+class ChatResponse(BaseModel):
+    reply: str
+    plan: SpeechPlan
+    model: str
