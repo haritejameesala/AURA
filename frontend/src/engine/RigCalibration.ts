@@ -35,8 +35,9 @@ const JOINT_LIMITS: Partial<Record<RigBoneName, JointLimit>> = {
   rightShoulder: { min: [-0.45, -0.45, -0.55], max: [0.45, 0.45, 0.55] },
   leftUpperArm:  { min: [-1.25, -1.25, -2.15], max: [1.25, 1.25, 2.15] },
   rightUpperArm: { min: [-1.25, -1.25, -2.15], max: [1.25, 1.25, 2.15] },
-  leftLowerArm:  { min: [-0.20, -0.65, -1.75], max: [2.35, 0.65, 1.75] },
-  rightLowerArm: { min: [-0.20, -0.65, -1.75], max: [2.35, 0.65, 1.75] },
+  // X is axial forearm roll on this rig; Y is elbow flexion.
+  leftLowerArm:  { min: [-1.75, -1.75, -1.75], max: [1.75, 1.75, 1.75] },
+  rightLowerArm: { min: [-1.75, -1.75, -1.75], max: [1.75, 1.75, 1.75] },
   leftHand:  { min: [-0.65, -0.65, -0.65], max: [0.65, 0.65, 0.65] },
   rightHand: { min: [-0.65, -0.65, -0.65], max: [0.65, 0.65, 0.65] },
   leftUpperLeg:  { min: [-0.85, -0.65, -0.55], max: [0.85, 0.65, 0.55] },
@@ -84,6 +85,12 @@ export function calibrateVRMRig(vrm: any): CalibratedRig {
       continue;
     }
     bones.set(name, node);
+    // This avatar's forearm runs along local X. Use YXZ so local X axial roll
+    // is composed after local Y elbow flexion without treating roll as flexion.
+    if (name === "leftLowerArm" || name === "rightLowerArm") {
+      node.rotation.order = "YXZ";
+      node.rotation.setFromQuaternion(node.quaternion, "YXZ");
+    }
     baseRotations.set(name, node.rotation.clone());
     available.push(name);
   }
