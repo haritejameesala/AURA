@@ -90,32 +90,61 @@ function calculateRetargetPose(points: NormalizedLandmark[], mirror: boolean, in
   const signedAngle = (a: THREE.Vector2, b: THREE.Vector2) =>
     Math.atan2(a.x * b.y - a.y * b.x, a.dot(b));
 
-  // The calibrated VRM rest axes differ by side: left upper-arm child points
-  // +X, right points -X. Map camera-space arm direction to those local axes.
-  // Down = -PI/2 on left and +PI/2 on right; horizontal = 0 on both.
+  // The avatar's normalized upper-arm rest pose is a T-pose: left arm
+  // points outward along -camera-X and right arm along +camera-X. Express
+  // movement relative to those outward axes, not the camera's +X axis.
+  // This makes horizontal = 0, left-down = -PI/2 and right-down = +PI/2.
   if (pairVisible(leftShoulderIndex, leftElbowIndex)) {
     const v = vector2D(at(leftShoulderIndex), at(leftElbowIndex));
-    const angle = Math.atan2(v.y, v.x);
-    pose.leftUpperArm = [0, 0, THREE.MathUtils.clamp(angle, -1.65, 1.65) * intensity];
+    const angle = Math.atan2(v.y, -v.x);
+    pose.leftUpperArm = [0, 0, THREE.MathUtils.clamp(angle, -1.62, 1.62) * intensity];
   }
   if (pairVisible(rightShoulderIndex, rightElbowIndex)) {
     const v = vector2D(at(rightShoulderIndex), at(rightElbowIndex));
-    const angle = Math.atan2(-v.y, -v.x);
-    pose.rightUpperArm = [0, 0, THREE.MathUtils.clamp(angle, -1.65, 1.65) * intensity];
+    const angle = -Math.atan2(v.y, v.x);
+    pose.rightUpperArm = [0, 0, THREE.MathUtils.clamp(angle, -1.62, 1.62) * intensity];
   }
 
-  // Elbow flexion is the signed angle between the upper-arm and forearm
-  // vectors, not the forearm's absolute angle to the camera. A straight arm
-  // therefore maps to zero instead of an erroneous 90-180 degree bend.
+  // Calculate elbow flexion relative to each upper arm. Preserve the sign
+  // convention separately for left/right normalized VRM elbow hinges.
   if (pairVisible(leftShoulderIndex, leftElbowIndex) && pairVisible(leftElbowIndex, leftWristIndex)) {
     const upper = vector2D(at(leftShoulderIndex), at(leftElbowIndex)).normalize();
     const forearm = vector2D(at(leftElbowIndex), at(leftWristIndex)).normalize();
-    pose.leftLowerArm = [0, 0, THREE.MathUtils.clamp(signedAngle(upper, forearm), -1.45, 1.45) * intensity];
+    pose.leftLowerArm = [0, 0, THREE.MathUtils.clamp(signedAngle(upper, forearm), -1.35, 1.35) * intensity];
   }
   if (pairVisible(rightShoulderIndex, rightElbowIndex) && pairVisible(rightElbowIndex, rightWristIndex)) {
     const upper = vector2D(at(rightShoulderIndex), at(rightElbowIndex)).normalize();
     const forearm = vector2D(at(rightElbowIndex), at(rightWristIndex)).normalize();
-    pose.rightLowerArm = [0, 0, -THREE.MathUtils.clamp(signedAngle(upper, forearm), -1.45, 1.45) * intensity];
+    pose.rightLowerArm = [0, 0, -THREE.MathUtils.clamp(signedAngle(upper, forearm), -1.35, 1.35) * intensity];
+  }
+
+  // Front-camera leg retargeting: upper-leg Z is lateral swing from the
+  // neutral downward stance; lower-leg X is knee flexion (0 when straight).
+  // Keep these angles deliberately conservative to avoid foot skating and
+  // exaggerated hip rotations from 2D depth ambiguity.
+  if (pairVisible(23, 25)) {
+    const upper = vector2D(at(23), at(25));
+    const outwardAngle = Math.atan2(-upper.x, -upper.y);
+    pose.leftUpperLeg = [0, 0, THREE.MathUtils.clamp(outwardAngle, -0.42, 0.42) * intensity];
+  }
+  if (pairVisible(24, 26)) {
+    const upper = vector2D(at(24), at(26));
+    const outwardAngle = Math.atan2(upper.x, -upper.y);
+    pose.rightUpperLeg = [0, 0, -THREE.MathUtils.clamp(outwardAngle, -0.42, 0.42) * intensity];
+  }
+  if (pairVisible(23, 25) && pairVisible(25, 27)) {
+    const thigh = vector2D(at(23), at(25)).normalize();
+    const shin = vector2D(at(25), at(27)).normalize();
+    const kneeFlex = Math.acos(THREE.MathUtils.clamp(thigh.dot(shin), -1, 1));
+    pose.leftLowerLeg = [THREE.MathUtils.clamp(kneeFlex, 0, 1.35) * intensity, 0, 0];
+    pose.leftFoot = [-THREE.MathUtils.clamp(kneeFlex * 0.28, 0, 0.35), 0, 0];
+  }
+  if (pairVisible(24, 26) && pairVisible(26, 28)) {
+    const thigh = vector2D(at(24), at(26)).normalize();
+    const shin = vector2D(at(26), at(28)).normalize();
+    const kneeFlex = Math.acos(THREE.MathUtils.clamp(thigh.dot(shin), -1, 1));
+    pose.rightLowerLeg = [THREE.MathUtils.clamp(kneeFlex, 0, 1.35) * intensity, 0, 0];
+    pose.rightFoot = [-THREE.MathUtils.clamp(kneeFlex * 0.28, 0, 0.35), 0, 0];
   }
 
   // Torso needs only both shoulders and hips.
