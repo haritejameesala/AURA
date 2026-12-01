@@ -87,3 +87,10 @@ The microphone button records locally in the browser and posts the recording to 
 ## Persistent companion memory
 
 AURA stores only explicit remember requests in backend/aura_memory.sqlite3. Memories are scoped to the browser session ID and added to the local model's system context when relevant. Say remember that ... to save a fact and forget everything to clear this session's saved memories. The API also exposes GET/POST/DELETE /api/memory for memory management. This SQLite file is local application data; back it up separately if you want to preserve it across reinstalls.
+
+
+## Emotional delivery and vocal reactions
+
+The chat model returns a constrained speech plan with emotion, facial expression, gesture, delivery style, pause timing and at most one contextual vocal reaction. The browser schedules short laugh/chuckle/gasp/sigh reactions before, during or after the main response. These reactions currently use the browser's installed speech voice, while English dialogue uses Kokoro. This is a first-stage expressive delivery system, not a dedicated non-verbal laughter or breath-synthesis model.
+
+The behaviour orchestrator also layers low-amplitude breathing, idle sway, transition settling, listening nods and emotion-dependent posture offsets on top of the existing motion engine. All offsets remain intentionally subtle and do not directly write to VRM bones.
