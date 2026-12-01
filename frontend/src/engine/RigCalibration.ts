@@ -122,7 +122,9 @@ export function calibrateVRMRig(vrm: any): CalibratedRig {
     const forearmAxis = toLocalDirection(handPos.clone().sub(lowerPos));
     const fingerAxis = toLocalDirection(middlePos.clone().sub(handPos));
     const handWidthAxis = toLocalDirection(littlePos.clone().sub(indexPos));
-    const palmNormal = fingerAxis.clone().cross(handWidthAxis).normalize();
+    // The prior cross-product order produced the back-of-hand normal for this VRM.
+    // Reverse it so the calibrated normal represents the palm-facing side.
+    const palmNormal = handWidthAxis.clone().cross(fingerAxis).normalize();
     const avatarForward = toLocalDirection(new THREE.Vector3(0, 0, 1));
 
     // Find the signed rotation around the forearm's own longitudinal axis
@@ -144,8 +146,11 @@ export function calibrateVRMRig(vrm: any): CalibratedRig {
       palmNormal: rounded(palmNormal),
       avatarForwardInForearmSpace: rounded(avatarForward),
       palmForwardAlignment: [Number(palmNormal.dot(avatarForward).toFixed(4))],
+      // Convert the signed angle around the anatomical forearm axis (which
+      // points -X on the right arm) into the node's local Euler-X convention.
       palmForwardRollRadians: [Number(palmForwardRoll.toFixed(4))],
       palmForwardRollDegrees: [Number(THREE.MathUtils.radToDeg(palmForwardRoll).toFixed(2))],
+      palmForwardRollEulerX: [Number((palmForwardRoll * Math.sign(forearmAxis.x || 1)).toFixed(4))],
     };
   }
   const segmentLengths: Record<string, number> = {};
