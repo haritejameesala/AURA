@@ -131,11 +131,6 @@ async def chat(payload: ChatRequest):
         log.exception("Could not parse Ollama response")
         raise HTTPException(status_code=502, detail="The local model returned an invalid response. Try again.") from exc
 
-if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run("app.main:app", host=settings.host, port=settings.port, reload=True)
-
-
 @app.post("/api/speech")
 async def speech(payload: SpeechRequest):
     """Generate a local neural voice WAV; the browser handles playback and lip-sync."""
@@ -158,3 +153,10 @@ async def speech(payload: SpeechRequest):
     except Exception as exc:
         log.exception("Neural speech synthesis failed")
         raise HTTPException(status_code=502, detail="Neural voice synthesis failed. Check the Kokoro installation and eSpeak NG.") from exc
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("app.main:app", host=settings.host, port=settings.port, reload=True)
+
+
