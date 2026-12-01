@@ -109,7 +109,7 @@ async def chat(payload: ChatRequest):
         "stream": False,
         "format": "json",
         "options": {"temperature": 0.72, "top_p": 0.88, "num_ctx": 4096, "num_predict": 192},
-        "keep_alive": "-1",
+        "keep_alive": "-1h",
     }
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=5.0)) as client:
@@ -153,7 +153,17 @@ async def chat(payload: ChatRequest):
             detail="Cannot reach Ollama. Start it with 'ollama serve' and verify the model is installed."
         ) from exc
     except httpx.HTTPStatusError as exc:
-        raise HTTPException(status_code=502, detail=f"Ollama returned HTTP {exc.response.status_code}.") from exc
+        # Preserve Ollama's diagnostic message in server logs; the client gets
+        # a safe, concise error while local debugging retains the root cause.
+        log.error(
+            "Ollama returned HTTP %s: %s",
+            exc.response.status_code,
+            exc.response.text[:1000],
+        )
+        raise HTTPException(
+            status_code=502,
+            detail=f"Ollama returned HTTP {exc.response.status_code}. Check the backend log for details.",
+        ) from exc
     except (httpx.TimeoutException, TimeoutError) as exc:
         raise HTTPException(status_code=504, detail="AURA's local model took too long to respond.") from exc
     except (ValueError, json.JSONDecodeError) as exc:
