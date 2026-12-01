@@ -1,6 +1,7 @@
 import unittest
 
 from app.main import classify_avatar_action, resolve_language
+from app.schemas import SpeechPlan
 
 
 class AvatarActionIntentTests(unittest.TestCase):
@@ -36,6 +37,21 @@ class AvatarActionIntentTests(unittest.TestCase):
 
     def test_manual_language_preference(self):
         self.assertEqual(resolve_language("Tamil", "hello"), "Tamil")
+
+    def test_speech_plan_accepts_one_vocalization(self):
+        plan = SpeechPlan.model_validate({
+            "vocalizations": [{"kind": "chuckle", "intensity": 0.4, "placement": "after"}]
+        })
+        self.assertEqual(plan.vocalizations[0].kind, "chuckle")
+
+    def test_speech_plan_rejects_multiple_vocalizations(self):
+        with self.assertRaises(ValueError):
+            SpeechPlan.model_validate({
+                "vocalizations": [
+                    {"kind": "laugh", "intensity": 0.4, "placement": "before"},
+                    {"kind": "gasp", "intensity": 0.4, "placement": "after"},
+                ]
+            })
 
 
 if __name__ == "__main__":
