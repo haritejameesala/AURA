@@ -125,6 +125,17 @@ export function calibrateVRMRig(vrm: any): CalibratedRig {
     const palmNormal = fingerAxis.clone().cross(handWidthAxis).normalize();
     const avatarForward = toLocalDirection(new THREE.Vector3(0, 0, 1));
 
+    // Find the signed rotation around the forearm's own longitudinal axis
+    // that turns the measured palm normal toward avatar-forward.
+    const targetOnRollPlane = avatarForward.clone()
+      .addScaledVector(forearmAxis, -avatarForward.dot(forearmAxis)).normalize();
+    const palmOnRollPlane = palmNormal.clone()
+      .addScaledVector(forearmAxis, -palmNormal.dot(forearmAxis)).normalize();
+    const palmForwardRoll = Math.atan2(
+      forearmAxis.dot(palmOnRollPlane.clone().cross(targetOnRollPlane)),
+      THREE.MathUtils.clamp(palmOnRollPlane.dot(targetOnRollPlane), -1, 1),
+    );
+
     const rounded = (v: THREE.Vector3) => v.toArray().map((n) => Number(n.toFixed(4)));
     armAxes[side] = {
       forearmLongitudinal: rounded(forearmAxis),
@@ -133,6 +144,8 @@ export function calibrateVRMRig(vrm: any): CalibratedRig {
       palmNormal: rounded(palmNormal),
       avatarForwardInForearmSpace: rounded(avatarForward),
       palmForwardAlignment: [Number(palmNormal.dot(avatarForward).toFixed(4))],
+      palmForwardRollRadians: [Number(palmForwardRoll.toFixed(4))],
+      palmForwardRollDegrees: [Number(THREE.MathUtils.radToDeg(palmForwardRoll).toFixed(2))],
     };
   }
   const segmentLengths: Record<string, number> = {};
