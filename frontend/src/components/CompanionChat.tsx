@@ -55,6 +55,7 @@ export default function CompanionChat({
   const speechRequestRef = useRef<AbortController | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
+  const streamSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
   messagesRef.current = messages;
 
   useEffect(() => {
@@ -72,6 +73,8 @@ export default function CompanionChat({
       if (speechTimerRef.current !== null) window.clearTimeout(speechTimerRef.current);
       window.speechSynthesis?.cancel();
       audioRef.current?.pause();
+      streamSourcesRef.current.forEach(source => { try { source.stop(); } catch { /* already stopped */ } });
+      streamSourcesRef.current.clear();
       recognitionRef.current?.stop?.();
       onSpeechLevel(0);
       onConversationState("idle");
@@ -133,73 +136,104 @@ export default function CompanionChat({
     }
     try {
       speechRequestRef.current?.abort();
-      const speechController = new AbortController();
-      speechRequestRef.current = speechController;
-      const response = await fetch(`${API}/api/speech`, {
+      const controller = new AbortController();
+      speechRequestRef.current = controller;
+      const response = await fetch(API + "/api/speech/stream", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text, delivery, voice: "af_heart" }),
-        signal: speechController.signal,
+        signal: controller.signal,
       });
-      if (!response.ok) { const detail = await response.text(); throw new Error("Kokoro HTTP " + response.status + ": " + detail.slice(0, 180)); }
-      const blob = await response.blob();
-      if (!mountedRef.current) return;
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      audioRef.current = audio;
-      const AudioContextCtor = window.AudioContext || (window as any).webkitAudioContext;
-      let context: AudioContext | null = audioContextRef.current;
-      let analyser: AnalyserNode | null = null;
-      let frame = 0;
+      if (!response.ok || !response.body) {
+        const detail = await response.text().catch(() => "");
+        throw new Error("Streaming TTS unavailable (" + response.status + ") " + detail.slice(0, 100));
+      }
+
+      const context = audioContextRef.current || new AudioContext();
+      audioContextRef.current = context;
+      if (context.state === "suspended") await context.resume();
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 512;
+      analyser.connect(context.destination);
+      const samples = new Uint8Array(analyser.fftSize);
+      let nextStart = context.currentTime + 0.08;
+      let activeSources = 0;
+      let receivedAudio = false;
+      let streamDone = false;
       let finished = false;
-      const finish = () => {
-        if (finished) return;
+      let frame = 0;
+
+      const finishIfReady = () => {
+        if (!streamDone || activeSources > 0 || finished) return;
         finished = true;
         cancelAnimationFrame(frame);
         onSpeechLevel(0);
         onConversationState("idle");
         onEmotion("neutral");
-        // Keep the unlocked AudioContext alive for the next response.
-        URL.revokeObjectURL(url);
-        if (audioRef.current === audio) audioRef.current = null;
+        analyser.disconnect();
       };
-      audio.onended = finish;
-      audio.onpause = finish;
-      audio.onerror = finish;
-      if (AudioContextCtor) {
-        context = context || new AudioContextCtor();
-        audioContextRef.current = context;
-        if (context.state === "suspended") await context.resume();
-        analyser = context.createAnalyser();
-        analyser.fftSize = 512;
-        const source = context.createMediaElementSource(audio);
-        source.connect(analyser);
-        analyser.connect(context.destination);
-        const samples = new Uint8Array(analyser.fftSize);
-        const measure = () => {
-          if (!analyser || audio.paused || audio.ended) return;
-          analyser.getByteTimeDomainData(samples);
-          let energy = 0;
-          for (const sample of samples) {
-            const normalized = (sample - 128) / 128;
-            energy += normalized * normalized;
+      const measure = () => {
+        if (finished) return;
+        analyser.getByteTimeDomainData(samples);
+        let energy = 0;
+        for (const sample of samples) {
+          const normalized = (sample - 128) / 128;
+          energy += normalized * normalized;
+        }
+        const rms = Math.sqrt(energy / samples.length);
+        onSpeechLevel(Math.min(1, Math.max(0, (rms - 0.012) * 5.5)));
+        frame = requestAnimationFrame(measure);
+      };
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let pending = "";
+      while (true) {
+        const result = await reader.read();
+        if (result.done) break;
+        pending += decoder.decode(result.value, { stream: true });
+        const lines = pending.split("\n");
+        pending = lines.pop() || "";
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const packet = JSON.parse(line) as { type: string; sample_rate?: number; pcm?: string; message?: string };
+          if (packet.type === "error") throw new Error(packet.message || "Streaming voice failed");
+          if (packet.type !== "audio" || !packet.pcm) continue;
+          const binary = atob(packet.pcm);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+          const floatSamples = new Float32Array(bytes.buffer);
+          const audioBuffer = context.createBuffer(1, floatSamples.length, packet.sample_rate || 24000);
+          audioBuffer.copyToChannel(floatSamples, 0);
+          const source = context.createBufferSource();
+          source.buffer = audioBuffer;
+          source.connect(analyser);
+          streamSourcesRef.current.add(source);
+          activeSources += 1;
+          source.onended = () => {
+            streamSourcesRef.current.delete(source);
+            activeSources -= 1;
+            finishIfReady();
+          };
+          const startAt = Math.max(nextStart, context.currentTime + 0.025);
+          source.start(startAt);
+          nextStart = startAt + audioBuffer.duration;
+          if (!receivedAudio) {
+            receivedAudio = true;
+            onConversationState("speaking");
+            measure();
           }
-          const rms = Math.sqrt(energy / samples.length);
-          onSpeechLevel(Math.min(1, Math.max(0, (rms - 0.012) * 5.5)));
-          frame = requestAnimationFrame(measure);
-        };
-        audio.onplay = () => {
-          onConversationState("speaking");
-          void context?.resume();
-          measure();
-        };
-      } else {
-        audio.onplay = () => onConversationState("speaking");
+        }
       }
-      await audio.play();
+      if (pending.trim()) {
+        const packet = JSON.parse(pending) as { type: string };
+        if (packet.type === "error") throw new Error("Streaming voice failed");
+      }
+      streamDone = true;
+      if (!receivedAudio) throw new Error("Kokoro returned no audio frames");
+      finishIfReady();
     } catch (error) {
       if ((error as Error).name === "AbortError") return;
-      // Keep AURA usable on machines where Kokoro is not installed yet.
       const reason = error instanceof Error ? error.message : "unknown audio error";
       setStatus("Voice fallback · " + reason.slice(0, 72));
       browserSpeak(text, delivery);
@@ -213,6 +247,8 @@ export default function CompanionChat({
     window.speechSynthesis?.cancel();
     audioRef.current?.pause();
     audioRef.current = null;
+    streamSourcesRef.current.forEach(source => { try { source.stop(); } catch { /* already stopped */ } });
+    streamSourcesRef.current.clear();
     speechRequestRef.current?.abort();
     recognitionRef.current?.stop?.();
     setListening(false);
@@ -341,6 +377,8 @@ export default function CompanionChat({
     speechRequestRef.current?.abort();
     audioRef.current?.pause();
     audioRef.current = null;
+    streamSourcesRef.current.forEach(source => { try { source.stop(); } catch { /* already stopped */ } });
+    streamSourcesRef.current.clear();
     if (speechTimerRef.current !== null) window.clearTimeout(speechTimerRef.current);
     speechTimerRef.current = null;
     requestRef.current?.abort();
@@ -373,7 +411,7 @@ export default function CompanionChat({
         <input value={draft} onChange={e => setDraft(e.target.value)} placeholder={listening ? "Listening…" : "Message AURA…"} disabled={busy} />
         <button type="submit" className="chat-send" disabled={busy || !draft.trim()}>↑</button>
       </form>
-      <div className="chat-footnote">Local Qwen · Kokoro neural voice with browser fallback</div>
+      <div className="chat-footnote">Local Qwen · Streaming Kokoro voice with browser fallback</div>
     </aside>
   );
 }
