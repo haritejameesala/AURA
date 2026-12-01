@@ -17,12 +17,12 @@ export type ExternalPose = Pose;
 const motions: Record<string, Motion> = {
   wave: { duration: 2.25, frames: [
     { time: 0, pose: {} },
-    { time: 0.32, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,0,0.12], leftHand: [0.04,Math.PI,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], hips: [0,0.015,0.015] } },
-    { time: 0.62, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,0,0.12], leftHand: [0.10,Math.PI,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], spine: [0.015,0.015,0], hips: [0,0.025,0.02] } },
-    { time: 0.92, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,0,0.12], leftHand: [-0.10,Math.PI,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], chest: [0,0.02,0] } },
-    { time: 1.22, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,0,0.12], leftHand: [0.10,Math.PI,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0] } },
-    { time: 1.52, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,0,0.12], leftHand: [-0.10,Math.PI,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0] } },
-    { time: 1.82, pose: { leftShoulder: [0.02,0,0.04], leftUpperArm: [-0.08,0.04,0.48], leftLowerArm: [0.72,0,0.06], leftHand: [0.04,Math.PI,0] } },
+    { time: 0.32, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,Math.PI,0.12], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], hips: [0,0.015,0.015] } },
+    { time: 0.62, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,Math.PI,0.12], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], spine: [0.015,0.015,0], hips: [0,0.025,0.02] } },
+    { time: 0.92, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,Math.PI,0.12], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], chest: [0,0.02,0] } },
+    { time: 1.22, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,Math.PI,0.12], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0] } },
+    { time: 1.52, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [1.28,Math.PI,0.12], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0] } },
+    { time: 1.82, pose: { leftShoulder: [0.02,0,0.04], leftUpperArm: [-0.08,0.04,0.48], leftLowerArm: [0.72,Math.PI,0.06], leftHand: [0,0,0] } },
     { time: 2.25, pose: {} },
   ]},
   raiseLeft: { duration: 1.2, frames: [
