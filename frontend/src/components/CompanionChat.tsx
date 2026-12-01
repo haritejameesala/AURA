@@ -23,6 +23,7 @@ type Props = {
   onExpression: (expression: Expression) => void;
   onGesture: (gesture: Gesture) => void;
   onSpeechLevel: (level: number) => void;
+  onViseme: (viseme: string) => void;
 };
 
 const API = (import.meta as any).env?.VITE_API_BASE_URL || "http://127.0.0.1:8000";
@@ -31,7 +32,7 @@ const starter: Message[] = [
 ];
 
 export default function CompanionChat({
-  onConversationState, onEmotion, onExpression, onGesture, onSpeechLevel,
+  onConversationState, onEmotion, onExpression, onGesture, onSpeechLevel, onViseme,
 }: Props) {
   const [messages, setMessages] = useState<Message[]>(() => {
     try {
@@ -57,6 +58,7 @@ export default function CompanionChat({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const streamSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
+  const visemeTimersRef = useRef<number[]>([]);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
   const recordingChunksRef = useRef<Blob[]>([]);
@@ -80,6 +82,9 @@ export default function CompanionChat({
       audioRef.current?.pause();
       streamSourcesRef.current.forEach(source => { try { source.stop(); } catch { /* already stopped */ } });
       streamSourcesRef.current.clear();
+      visemeTimersRef.current.forEach(timer => window.clearTimeout(timer));
+      visemeTimersRef.current = [];
+      onViseme("sil");
       recognitionRef.current?.stop?.();
       recorderRef.current?.stop();
       micStreamRef.current?.getTracks().forEach(track => track.stop());
@@ -176,6 +181,7 @@ export default function CompanionChat({
         finished = true;
         cancelAnimationFrame(frame);
         onSpeechLevel(0);
+        onViseme("sil");
         onConversationState("idle");
         onEmotion("neutral");
         analyser.disconnect();
@@ -204,7 +210,7 @@ export default function CompanionChat({
         pending = lines.pop() || "";
         for (const line of lines) {
           if (!line.trim()) continue;
-          const packet = JSON.parse(line) as { type: string; sample_rate?: number; pcm?: string; message?: string };
+          const packet = JSON.parse(line) as { type: string; sample_rate?: number; pcm?: string; phonemes?: string; message?: string };
           if (packet.type === "error") throw new Error(packet.message || "Streaming voice failed");
           if (packet.type !== "audio" || !packet.pcm) continue;
           const binary = atob(packet.pcm);
@@ -215,6 +221,19 @@ export default function CompanionChat({
           audioBuffer.copyToChannel(floatSamples, 0);
           const source = context.createBufferSource();
           source.buffer = audioBuffer;
+          const phonemeText = (packet.phonemes || "").toLowerCase().replace(/[^a-zæɑɒɔəɛɜɪiʊuʌʃʒŋθð]/g, "");
+          if (phonemeText) {
+            const visemes = Array.from(phonemeText).map(char =>
+              "aæɑɒʌ".includes(char) ? "aa" : "iɪeɛ".includes(char) ? "ee" :
+              "oɔ".includes(char) ? "oh" : "uʊ".includes(char) ? "ou" :
+              "mnbp".includes(char) ? "sil" : "ih"
+            );
+            const step = Math.max(28, audioBuffer.duration * 1000 / visemes.length);
+            visemes.forEach((viseme, index) => {
+              const timer = window.setTimeout(() => onViseme(viseme), index * step);
+              visemeTimersRef.current.push(timer);
+            });
+          }
           source.connect(analyser);
           streamSourcesRef.current.add(source);
           activeSources += 1;
@@ -480,6 +499,9 @@ export default function CompanionChat({
     audioRef.current = null;
     streamSourcesRef.current.forEach(source => { try { source.stop(); } catch { /* already stopped */ } });
     streamSourcesRef.current.clear();
+    visemeTimersRef.current.forEach(timer => window.clearTimeout(timer));
+    visemeTimersRef.current = [];
+    onViseme("sil");
     if (speechTimerRef.current !== null) window.clearTimeout(speechTimerRef.current);
     speechTimerRef.current = null;
     requestRef.current?.abort();
