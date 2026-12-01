@@ -101,6 +101,10 @@ export class MotionEngine {
   private microGesture = 0;
   private behaviourPose: Pose = {};
   private smoothedBehaviourPose: Pose = {};
+  private attentionPitchTarget = 0;
+  private attentionYawTarget = 0;
+  private attentionPitch = 0;
+  private attentionYaw = 0;
 
   constructor(vrm: any) {
     const boneNames = [
@@ -128,6 +132,11 @@ export class MotionEngine {
 
   setBehaviourPose(pose: Pose) {
     this.behaviourPose = pose;
+  }
+
+  setAttentionTarget(pitch: number, yaw: number) {
+    this.attentionPitchTarget = THREE.MathUtils.clamp(pitch, -0.12, 0.12);
+    this.attentionYawTarget = THREE.MathUtils.clamp(yaw, -0.20, 0.20);
   }
 
   get status() { return this.externalPose ? "Live Mirror" : this.activeMotionName; }
@@ -215,6 +224,8 @@ export class MotionEngine {
 
   private updateIdleDynamics(dt: number) {
     this.idleTime += dt;
+    this.attentionPitch = THREE.MathUtils.damp(this.attentionPitch, this.attentionPitchTarget, 2.8, dt);
+    this.attentionYaw = THREE.MathUtils.damp(this.attentionYaw, this.attentionYawTarget, 2.4, dt);
 
     this.shiftElapsed += dt;
     if (this.shiftElapsed >= this.nextShift) {
@@ -242,11 +253,11 @@ export class MotionEngine {
     const gesturePulse = Math.sin(this.gestureElapsed * 2.1) * this.microGesture * 0.045;
 
     const idle: Pose = {
-      chest: [breath, slowSway, Math.sin(this.idleTime * 0.37) * 0.008],
-      upperChest: [breath * 0.45, slowSway * 0.35, 0],
-      spine: [breath * 0.35, slowSway * 0.4, 0],
-      neck: [Math.sin(this.idleTime * 0.55) * 0.009, Math.sin(this.idleTime * 0.42) * 0.012, 0],
-      head: [Math.sin(this.idleTime * 0.62) * 0.012, Math.sin(this.idleTime * 0.5) * 0.018, Math.sin(this.idleTime * 0.31) * 0.006],
+      chest: [breath, slowSway * 0.7 + this.attentionYaw * 0.10, Math.sin(this.idleTime * 0.37) * 0.008],
+      upperChest: [breath * 0.45, slowSway * 0.25 + this.attentionYaw * 0.07, 0],
+      spine: [breath * 0.35, slowSway * 0.2 + this.attentionYaw * 0.035, 0],
+      neck: [Math.sin(this.idleTime * 0.55) * 0.009 + this.attentionPitch * 0.28, Math.sin(this.idleTime * 0.42) * 0.012 + this.attentionYaw * 0.30, 0],
+      head: [Math.sin(this.idleTime * 0.62) * 0.012 + this.attentionPitch * 0.58, Math.sin(this.idleTime * 0.5) * 0.018 + this.attentionYaw * 0.62, Math.sin(this.idleTime * 0.31) * 0.006],
       hips: [0, slowSway * 0.35, weight],
       leftShoulder: [0, 0, armDrift * 0.25],
       rightShoulder: [0, 0, -armDrift * 0.25],
