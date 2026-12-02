@@ -411,10 +411,19 @@ export default function CompanionChat({
         const createdData = await created.json() as { task: { id: string } };
         setStatus("Planning and executing safe local steps");
         const run = await fetch(API + "/api/agent/tasks/" + encodeURIComponent(createdData.task.id) + "/run?session_id=" + encodeURIComponent(memorySessionIdRef.current), { method: "POST" });
-        const runData = await run.json().catch(() => ({})) as { message?: string; detail?: string; task?: { status?: string } };
+        const runData = await run.json().catch(() => ({})) as {
+          message?: string;
+          detail?: string;
+          task?: { status?: string; plan?: Array<{ id: number; title: string; status: string; observation?: string }> };
+        };
         if (!run.ok) throw new Error(runData.detail || "Agent task could not run");
         const status = runData.task?.status || "unknown";
-        const report = (runData.message || "Task saved.") + "\n\nTask status: " + status + " · Task ID: " + createdData.task.id;
+        const stepReport = (runData.task?.plan || []).map(step =>
+          step.id + ". " + step.title + " — " + step.status + (step.observation ? " (" + step.observation + ")" : "")
+        ).join("\n");
+        const report = (runData.message || "Task saved.") +
+          (stepReport ? "\n\nExecution log:\n" + stepReport : "") +
+          "\n\nTask status: " + status + " · Task ID: " + createdData.task.id;
         setMessages(current => [...current, { role: "assistant", content: report }]);
         setStatus("Agent task " + status);
         if (status === "completed") onEmotion("happy");
