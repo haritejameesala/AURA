@@ -13,6 +13,8 @@ from typing import Iterator
 
 _DB = Path(__file__).resolve().parents[1] / "aura_memory.sqlite3"
 _LOCK = Lock()
+_PG_SCHEMA_LOCK = Lock()
+_PG_SCHEMA_READY = False
 
 
 def _database_url() -> str:
@@ -54,6 +56,7 @@ def _connect() -> Iterator[sqlite3.Connection]:
 
 @contextmanager
 def _pg_connect():
+    global _PG_SCHEMA_READY
     url = _database_url()
     if not url:
         raise RuntimeError("DATABASE_URL is not configured.")
@@ -64,33 +67,36 @@ def _pg_connect():
         raise RuntimeError("Install backend requirements to enable PostgreSQL/pgvector.") from exc
     connection = psycopg.connect(url, connect_timeout=5)
     try:
-        with connection:
-            connection.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        if not _PG_SCHEMA_READY:
+            with _PG_SCHEMA_LOCK:
+                if not _PG_SCHEMA_READY:
+                    with connection:
+                        connection.execute("CREATE EXTENSION IF NOT EXISTS vector")
+                        connection.execute(
+                            """CREATE TABLE IF NOT EXISTS memories (
+                                id BIGSERIAL PRIMARY KEY,
+                                session_id VARCHAR(120) NOT NULL,
+                                content TEXT NOT NULL,
+                                category VARCHAR(40) NOT NULL DEFAULT 'fact',
+                                importance REAL NOT NULL DEFAULT 0.7,
+                                embedding vector(768),
+                                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                                UNIQUE(session_id, content)
+                            )"""
+                        )
+                        connection.execute(
+                            """CREATE INDEX IF NOT EXISTS memories_session_created_idx
+                               ON memories(session_id, created_at DESC)"""
+                        )
+                        connection.execute(
+                            """CREATE INDEX IF NOT EXISTS memories_embedding_hnsw_idx
+                               ON memories USING hnsw (embedding vector_cosine_ops)
+                               WHERE embedding IS NOT NULL"""
+                        )
+                    _PG_SCHEMA_READY = True
         register_vector(connection)
-        with connection:
-            connection.execute(
-                """CREATE TABLE IF NOT EXISTS memories (
-                    id BIGSERIAL PRIMARY KEY,
-                    session_id VARCHAR(120) NOT NULL,
-                    content TEXT NOT NULL,
-                    category VARCHAR(40) NOT NULL DEFAULT 'fact',
-                    importance REAL NOT NULL DEFAULT 0.7,
-                    embedding vector(768),
-                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                    UNIQUE(session_id, content)
-                )"""
-            )
-            connection.execute(
-                """CREATE INDEX IF NOT EXISTS memories_session_created_idx
-                   ON memories(session_id, created_at DESC)"""
-            )
-            connection.execute(
-                """CREATE INDEX IF NOT EXISTS memories_embedding_hnsw_idx
-                   ON memories USING hnsw (embedding vector_cosine_ops)
-                   WHERE embedding IS NOT NULL"""
-            )
-            yield connection
+        yield connection
     finally:
         connection.close()
 
