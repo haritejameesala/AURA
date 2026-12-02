@@ -14,6 +14,8 @@ from .prompts import SYSTEM_PROMPT
 from .schemas import ChatRequest, ChatResponse, SpeechPlan, SpeechRequest, MemoryCreateRequest
 from .memory import list_memories, add_memory, delete_memory, clear_memories, search_memories, database_status
 from .agent_intents import classify_avatar_action, extract_memory_candidates, asks_user_name, asks_to_laugh, asks_serious_expression
+from .llm_provider import provider
+from .agent_runtime import agent_runtime
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("aura")
@@ -96,22 +98,9 @@ def extract_json(raw: str) -> dict[str, Any]:
 
 
 async def create_embedding(text: str) -> list[float] | None:
-    """Create a local semantic embedding with Ollama; gracefully degrade to ranked facts."""
-    if not text.strip():
-        return None
+    """Create a local embedding through the configured provider."""
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=3.0)) as client:
-            response = await client.post(
-                f"{settings.ollama_base_url}/api/embed",
-                json={"model": settings.ollama_embedding_model, "input": text[:4000]},
-            )
-            response.raise_for_status()
-            vectors = response.json().get("embeddings") or []
-            vector = vectors[0] if vectors else None
-            if not isinstance(vector, list) or len(vector) != 768:
-                log.warning("Embedding model must return 768 dimensions; semantic memory is disabled for this request.")
-                return None
-            return [float(value) for value in vector]
+        return await provider.embed(text)
     except Exception as exc:
         log.warning("Local memory embedding unavailable: %s", str(exc)[:240])
         return None
@@ -132,6 +121,8 @@ async def health():
             "memory_database": memory_db,
             "ollama": "connected",
             "model": settings.ollama_model,
+            "provider": provider.name,
+            "available_tools": agent_runtime.public_tools(),
             "model_available": any(
                 name == settings.ollama_model or name.startswith(settings.ollama_model + ":")
                 for name in models
@@ -140,6 +131,10 @@ async def health():
         }
     except (httpx.HTTPError, ValueError) as exc:
         return {"status": "degraded", "ollama": "unavailable", "detail": str(exc)}
+
+@app.get("/api/agent/tools")
+async def agent_tools():
+    return {"provider": provider.name, "model": settings.ollama_model, "tools": agent_runtime.public_tools()}
 
 @app.post("/api/chat", response_model=ChatResponse)
 async def chat(payload: ChatRequest):
@@ -183,19 +178,27 @@ async def chat(payload: ChatRequest):
         + f"Response language: {language_instruction}\n"
         + memory_context
     )
+    agent_route = agent_runtime.route(latest_user)
+    agent_instruction = ""
+    if agent_route.intent == "multi_step_task":
+        agent_instruction = "\\nThe user has requested a multi-step task. Give a practical ordered plan, identify assumptions, and distinguish actions you can perform from actions requiring tools or confirmation. Do not claim to have executed work that has not been performed."
+    elif agent_route.requires_confirmation:
+        agent_instruction = "\\nThe request may affect an external service or user data. Do not claim to have sent, purchased, booked, deleted, or changed anything. Explain that explicit confirmation and an authorized integration are required."
+    system += agent_instruction
     body = {
         "model": settings.ollama_model,
         "messages": [{"role": "system", "content": system}, *conversation],
         "stream": False,
         "format": "json",
-        "options": {"temperature": 0.72, "top_p": 0.88, "num_ctx": 4096, "num_predict": 192},
+        "options": {"temperature": 0.65, "top_p": 0.9, "num_ctx": 8192, "num_predict": 384},
         "keep_alive": "-1h",
     }
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=5.0)) as client:
-            response = await client.post(f"{settings.ollama_base_url}/api/chat", json=body)
-            response.raise_for_status()
-            raw = response.json().get("message", {}).get("content", "")
+        model_reply = await provider.chat(
+            [{"role": "system", "content": system}, *conversation],
+            temperature=0.65, top_p=0.9, num_ctx=8192, num_predict=384,
+        )
+        raw = model_reply.content
         parsed = extract_json(raw)
         reply = str(parsed.get("reply", "")).strip()
         if not reply:
@@ -231,7 +234,7 @@ async def chat(payload: ChatRequest):
             plan.emotion = "neutral"
             plan.expression = "relaxed"
         log.info("Chat completed (%d chars; language=%s).", len(reply), response_language)
-        return ChatResponse(reply=reply, plan=plan, model=settings.ollama_model, language=response_language)
+        return ChatResponse(reply=reply, plan=plan, model=settings.ollama_model, language=response_language, agent_intent=agent_route.intent, agent_mode=agent_route.mode, requires_confirmation=agent_route.requires_confirmation)
     except httpx.ConnectError as exc:
         raise HTTPException(
             status_code=503,
