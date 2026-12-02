@@ -1,0 +1,42 @@
+import unittest
+
+from app.agent_runtime import AgentRuntime
+
+
+class AgentRuntimeTests(unittest.TestCase):
+    def setUp(self):
+        self.runtime = AgentRuntime()
+
+    def test_avatar_action_routes_to_avatar_tool(self):
+        route = self.runtime.route("dance")
+        self.assertEqual(route.intent, "avatar_action")
+        self.assertEqual(route.tool_calls[0]["name"], "avatar.perform")
+        self.assertEqual(route.tool_calls[0]["arguments"]["action"], "dance")
+
+    def test_memory_save_requires_explicit_user_wording(self):
+        route = self.runtime.route("remember that I prefer concise answers")
+        self.assertEqual(route.intent, "memory")
+        self.assertEqual(route.tool_calls[0]["name"], "memory.remember")
+
+    def test_memory_search(self):
+        route = self.runtime.route("what do you remember?")
+        self.assertEqual(route.tool_calls[0]["name"], "memory.search")
+
+    def test_external_side_effect_requires_confirmation(self):
+        route = self.runtime.route("send an email to my professor")
+        self.assertEqual(route.mode, "confirmation_required")
+        self.assertTrue(route.requires_confirmation)
+
+    def test_multi_step_task_is_planned(self):
+        route = self.runtime.route("plan my project roadmap")
+        self.assertEqual(route.intent, "multi_step_task")
+        self.assertEqual(route.mode, "plan")
+
+    def test_normal_conversation_does_not_call_tools(self):
+        route = self.runtime.route("What is a transformer model?")
+        self.assertEqual(route.intent, "conversation")
+        self.assertEqual(route.tool_calls, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
