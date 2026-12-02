@@ -10,9 +10,9 @@ def classify_avatar_action(text: str) -> str | None:
         ("jump", r"(?<![a-z])(jump|jumping|hop)(?![a-z])|దూకు|कूदो"),
         ("wave", r"(?<![a-z])(wave|say hi|greet me)(?![a-z])|చేయి ఊపు|हाथ हिलाओ"),
         ("celebrate", r"(?<![a-z])(celebrate|congratulate|yay)(?![a-z])|సెలబ్రేట్ చేయి"),
-        ("nod", r"(?<![a-z])(nod|agree with me)(?![a-z])|తల ఊపు"),
-        ("shakeHead", r"(?<![a-z])(shake your head|shake head)(?![a-z])|తల అడ్డంగా ఊపు"),
-        ("point", r"(?<![a-z])(point at|point to)(?![a-z])|చూపించు"),
+        ("nod", r"(?<![a-z])(nod|nodding|agree with me)(?![a-z])|తల ఊపు"),
+        ("shakeHead", r"(?<![a-z])(shake\s*(your\s+|my\s+)?head|shakehead)(?![a-z])|తల అడ్డంగా ఊపు"),
+        ("point", r"(?<![a-z])(point|pointing)(?![a-z])|చూపించు"),
     ]
     for action, pattern in patterns:
         if re.search(pattern, value, re.IGNORECASE):
