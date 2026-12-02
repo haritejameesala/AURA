@@ -41,6 +41,18 @@ class AgentRuntime:
             "description": "Perform a sequence of supported avatar gestures one by one.",
             "side_effect": False,
         },
+        "agent.task.create": {
+            "description": "Create a durable, profile-scoped goal for the task planner.",
+            "side_effect": True,
+        },
+        "agent.task.run": {
+            "description": "Plan a task and execute only explicitly allowlisted local tools.",
+            "side_effect": True,
+        },
+        "agent.task.inspect": {
+            "description": "Inspect task progress, step observations and approval requirements.",
+            "side_effect": False,
+        },
     }
 
     EXTERNAL_ACTION_PATTERNS = (
