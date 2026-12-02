@@ -1,11 +1,11 @@
 # AURA local AI backend
 
-FastAPI bridge between the AURA browser client and a local Ollama model.
+FastAPI agent runtime for AURA with a swappable LLM provider interface. Llama 3 (`llama3:latest`) remains the default dialogue model; Ollama embeddings power semantic memory.
 
 ## Requirements
 - Python 3.10+
 - Ollama installed and running
-- `qwen2.5:3b` and `nomic-embed-text` pulled locally
+- `llama3:latest` and `nomic-embed-text` pulled locally
 
 ## Windows PowerShell setup
 ```powershell
@@ -15,7 +15,7 @@ py -3.12 -m venv .venv
 python -m pip install -r backend\requirements.txt
 if (!(Test-Path backend\.env)) { Copy-Item backend\.env.example backend\.env }
 docker compose up -d aura-db
-ollama pull qwen2.5:3b
+ollama pull llama3:latest
 ollama pull nomic-embed-text
 ```
 
