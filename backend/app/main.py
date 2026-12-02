@@ -149,13 +149,21 @@ async def chat(payload: ChatRequest):
             add_memory(payload.session_id, content, category, importance, vector)
         except Exception:
             log.exception("Automatic memory extraction could not be persisted")
-    # Avoid an embedding round-trip for users who have not accumulated memories yet.
-    has_memories = bool(candidates) or bool(list_memories(payload.session_id, 1))
-    query_embedding = await create_embedding(latest_user) if has_memories else None
-    memories = search_memories(payload.session_id, query_embedding, limit=8) if has_memories else []
+    # Memory failures must degrade gracefully; they must never take the conversation offline.
+    try:
+        has_memories = bool(candidates) or bool(list_memories(payload.session_id, 1))
+        query_embedding = await create_embedding(latest_user) if has_memories else None
+        memories = search_memories(payload.session_id, query_embedding, limit=8) if has_memories else []
+    except Exception:
+        log.exception("Memory retrieval unavailable; continuing without long-term context")
+        memories = []
     if asks_user_name(latest_user):
-        name_memory = next((item["content"] for item in list_memories(payload.session_id, 100)
-                            if item["content"].lower().startswith("user's name is ")), None)
+        try:
+            name_memory = next((item["content"] for item in list_memories(payload.session_id, 100)
+                                if item["content"].lower().startswith("user's name is ")), None)
+        except Exception:
+            log.exception("Identity memory lookup failed")
+            name_memory = None
         if name_memory:
             saved_name = name_memory[len("User's name is "):]
             response_language = resolve_language(payload.language, latest_user)
@@ -164,7 +172,7 @@ async def chat(payload: ChatRequest):
                 "Hindi": f"तुम्हारा नाम {saved_name} है। तुमने ही मुझे पहले बताया था!",
             }
             reply = localized.get(response_language, f"Your name is {saved_name}. You told me earlier.")
-            return ChatResponse(reply=reply, plan=SpeechPlan(emotion="happy", expression="happy"), model=settings.ollama_model, language=response_language)
+            return ChatResponse(reply=reply, plan=SpeechPlan(emotion="happy", expression="happy"), model=settings.ollama_model, language=response_language, agent_intent="memory", agent_mode="execute")
 
     response_language = resolve_language(payload.language, latest_user)
     memory_context = "\nRelevant semantically retrieved memories (use only when relevant):\n" + "\n".join("- [" + item.get("category", "fact") + "] " + item["content"] for item in memories) if memories else ""
