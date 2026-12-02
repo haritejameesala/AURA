@@ -108,7 +108,7 @@ class AgentRuntime:
                 r"\s*(?:do(?: it| that| them)?\s*)?(?:for\s*)?\d*\s*(?:times|more times)?\s*"
                 r"(?:again|repeat|do it|do that|do for \d+ times)?\s*[.!]?\s*",
                 value, re.IGNORECASE,
-            )) or bool(re.search(r"\b(?:do it|do for|repeat that|again)\b", value, re.IGNORECASE))
+            )) or bool(re.search(r"\b(?:do it|do for|do all those|all of those|repeat that|again)\b", value, re.IGNORECASE))
             if follow_up and previous_user:
                 actions = parse_actions(previous_user)
                 previous_repeat = re.search(r"\b(\d{1,2})\s*(?:times|repetitions|rounds)\b", previous_user, re.IGNORECASE)
