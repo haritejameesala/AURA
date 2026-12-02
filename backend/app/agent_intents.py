@@ -44,3 +44,33 @@ def asks_to_laugh(text: str) -> bool:
 
 def asks_serious_expression(text: str) -> bool:
     return bool(re.search(r"\b(serious expression|look serious|be serious)\b|గంభీరంగా|गंभीर चेहरा", text, re.IGNORECASE))
+
+
+def extract_memory_candidates(text: str) -> list[tuple[str, str, float]]:
+    """Extract explicit, high-confidence profile facts without guessing."""
+    value = " ".join(text.split()).strip()
+    if not value or len(value) > 1200:
+        return []
+    candidates: list[tuple[str, str, float]] = []
+    name = extract_user_name([{"role": "user", "content": value}])
+    if name:
+        candidates.append((f"User's name is {name}", "identity", 1.0))
+    patterns = [
+        (r"\bI\s+(?:really\s+)?(?:like|love|enjoy|prefer)\s+(.{3,180})", "preference", 0.78),
+        (r"\bI\s+(?:hate|dislike)\s+(.{3,180})", "preference", 0.78),
+        (r"\bI\s+(?:study|am studying)\s+(.{3,160})", "profile", 0.75),
+        (r"\bI\s+(?:work on|am working on|am building)\s+(.{3,180})", "project", 0.82),
+        (r"\bmy goal is\s+(.{3,180})", "goal", 0.9),
+        (r"\bI live in\s+(.{3,100})", "profile", 0.8),
+        (r"\bI am from\s+(.{3,100})", "profile", 0.8),
+        (r"\bనేను\s+(.{3,120})\s+(?:ఇష్టపడతాను|చదువుతున్నాను)", "preference", 0.75),
+    ]
+    for pattern, category, importance in patterns:
+        match = re.search(pattern, value, re.IGNORECASE)
+        if match:
+            detail = match.group(1).strip(" .,!;")
+            if detail and len(detail) <= 180:
+                candidates.append((f"User {category}: {detail}", category, importance))
+    # Preserve order while removing duplicate facts.
+    seen: set[str] = set()
+    return [item for item in candidates if not (item[0].casefold() in seen or seen.add(item[0].casefold()))]
