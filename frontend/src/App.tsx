@@ -417,6 +417,8 @@ function VRMAvatar({
   const blinkTimer = useRef(0);
   const blinkDuration = useRef(0);
   const blinkActive = useRef(false);
+  const mouthOpeningRef = useRef<THREE.Mesh | null>(null);
+  const mouthGroupRef = useRef<THREE.Group | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -439,6 +441,57 @@ function VRMAvatar({
       rightEyeRef.current = rightEye ?? null;
       if (leftEye) leftEyeBase.current = leftEye.rotation.clone();
       if (rightEye) rightEyeBase.current = rightEye.rotation.clone();
+      const headBone = vrm.humanoid.getNormalizedBoneNode("head");
+      if (headBone) {
+        const mouthGroup = new THREE.Group();
+        mouthGroup.name = "AURA_procedural_mouth";
+        mouthGroup.position.set(0, -0.045, 0.082);
+        const mouthMaterial = new THREE.MeshStandardMaterial({
+          color: "#542b35", roughness: 0.72, metalness: 0, side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        const lipMaterial = new THREE.MeshStandardMaterial({
+          color: "#b96f72", roughness: 0.58, metalness: 0,
+          side: THREE.DoubleSide, depthWrite: false,
+        });
+        const opening = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), mouthMaterial);
+        opening.name = "AURA_mouth_opening";
+        opening.scale.set(0.020, 0.0025, 0.003);
+        opening.position.z = 0.001;
+        mouthGroup.add(opening);
+        const upperCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-0.020, 0, 0.002),
+          new THREE.Vector3(-0.010, 0.004, 0.003),
+          new THREE.Vector3(0, 0.002, 0.0035),
+          new THREE.Vector3(0.010, 0.004, 0.003),
+          new THREE.Vector3(0.020, 0, 0.002),
+        ]);
+        const lowerCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-0.018, -0.001, 0.003),
+          new THREE.Vector3(0, -0.006, 0.004),
+          new THREE.Vector3(0.018, -0.001, 0.003),
+        ]);
+        mouthGroup.add(new THREE.Mesh(new THREE.TubeGeometry(upperCurve, 20, 0.0018, 6, false), lipMaterial));
+        mouthGroup.add(new THREE.Mesh(new THREE.TubeGeometry(lowerCurve, 16, 0.0022, 6, false), lipMaterial));
+        headBone.add(mouthGroup);
+        mouthGroupRef.current = mouthGroup;
+        mouthOpeningRef.current = opening;
+      }
+      const adjustedMaterials: string[] = [];
+      vrm.scene.traverse((object: any) => {
+        if (!object.isMesh) return;
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        for (const material of materials) {
+          const label = `${object.name || ""} ${material?.name || ""}`.toLowerCase();
+          if (material?.color && /(skin|face|body|head)/.test(label) && !/(hair|eye|brow|lash|mouth)/.test(label)) {
+            material.color.set("#e9b99f");
+            material.roughness = Math.max(0.55, material.roughness ?? 0.7);
+            material.needsUpdate = true;
+            adjustedMaterials.push(label.trim());
+          }
+        }
+      });
+      console.info("AURA avatar material diagnostics", { skinMaterialsAdjusted: adjustedMaterials });
       engineRef.current = new MotionEngine(vrm);
       behaviourRef.current = new BehaviourEngine((pitch, yaw) => engineRef.current?.setAttentionTarget(pitch, yaw));
       orchestratorRef.current = new BehaviourOrchestrator();
@@ -466,6 +519,9 @@ function VRMAvatar({
       rightEyeRef.current = null;
       leftEyeBase.current = null;
       rightEyeBase.current = null;
+      mouthGroupRef.current?.parent?.remove(mouthGroupRef.current);
+      mouthGroupRef.current = null;
+      mouthOpeningRef.current = null;
     };
   }, [scene, vrmRef, engineRef, behaviourRef, onReady]);
 
@@ -486,6 +542,19 @@ function VRMAvatar({
       rightEyeRef.current.rotation.y = THREE.MathUtils.damp(rightEyeRef.current.rotation.y, rightEyeBase.current.y + target.y, 12, delta);
     }
     const manager = vrm.expressionManager;
+    if (mouthOpeningRef.current) {
+      const visemeActivity = Math.max(
+        manager.getValue("aa") ?? 0, manager.getValue("ih") ?? 0,
+        manager.getValue("ee") ?? 0, manager.getValue("oh") ?? 0,
+        manager.getValue("ou") ?? 0,
+      );
+      const opening = THREE.MathUtils.damp(
+        mouthOpeningRef.current.scale.y,
+        0.0025 + visemeActivity * 0.018,
+        18, delta,
+      );
+      mouthOpeningRef.current.scale.y = opening;
+    }
     for (const name of EXPRESSION_NAMES) {
       manager.setValue(name, THREE.MathUtils.damp(manager.getValue(name) ?? 0, expressionTarget.current[name], 7.5, delta));
     }
