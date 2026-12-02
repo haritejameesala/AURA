@@ -11,11 +11,12 @@ from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
 from .prompts import SYSTEM_PROMPT
-from .schemas import ChatRequest, ChatResponse, SpeechPlan, SpeechRequest, MemoryCreateRequest
+from .schemas import ChatRequest, ChatResponse, SpeechPlan, SpeechRequest, MemoryCreateRequest, AgentTaskRequest
 from .memory import list_memories, add_memory, delete_memory, clear_memories, search_memories, database_status
 from .agent_intents import classify_avatar_action, extract_memory_candidates, asks_user_name, asks_to_laugh, asks_serious_expression
 from .llm_provider import provider
 from .agent_runtime import agent_runtime
+from .task_store import create_task, get_task, list_tasks, update_task, recover_interrupted_tasks
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("aura")
@@ -36,6 +37,12 @@ def _warm_neural_voice() -> None:
 
 @app.on_event("startup")
 async def start_voice_warmup():
+    try:
+        recovered = recover_interrupted_tasks()
+        if recovered:
+            log.info("Recovered %d interrupted agent tasks.", recovered)
+    except Exception:
+        log.exception("Agent task recovery unavailable")
     Thread(target=_warm_neural_voice, name="aura-voice-warmup", daemon=True).start()
 app.add_middleware(
     CORSMiddleware,
@@ -135,6 +142,81 @@ async def health():
 @app.get("/api/agent/tools")
 async def agent_tools():
     return {"provider": provider.name, "model": settings.ollama_model, "tools": agent_runtime.public_tools()}
+
+@app.post("/api/agent/tasks")
+async def submit_agent_task(payload: AgentTaskRequest):
+    return {"task": create_task(payload.session_id, payload.goal.strip())}
+
+@app.get("/api/agent/tasks")
+async def get_agent_tasks(session_id: str, limit: int = 30):
+    return {"tasks": list_tasks(session_id, limit)}
+
+@app.get("/api/agent/tasks/{task_id}")
+async def get_agent_task(task_id: str, session_id: str):
+    task = get_task(session_id, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Agent task not found.")
+    return {"task": task}
+
+@app.post("/api/agent/tasks/{task_id}/run")
+async def run_agent_task(task_id: str, session_id: str):
+    task = get_task(session_id, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Agent task not found.")
+    if task["status"] == "completed":
+        return {"task": task, "message": "This task is already completed."}
+    update_task(session_id, task_id, status="planning")
+    planning_prompt = """You are AURA autonomous task planner. Return ONLY JSON:
+{"steps":[{"title":"...","description":"...","tool":"none|memory.search","requires_approval":true}],"completion_criteria":["..."]}.
+Create 2-8 ordered steps. Use memory.search only if personal context materially helps.
+For steps needing unavailable external capabilities, set requires_approval=true.
+Never claim web research, file edits, code execution, messages or purchases occurred."""
+    try:
+        planned = await provider.chat([{"role": "system", "content": planning_prompt}, {"role": "user", "content": task["goal"]}], temperature=0.2, top_p=0.85, num_ctx=8192, num_predict=700)
+        parsed = extract_json(planned.content)
+        raw_steps = parsed.get("steps", [])
+        if not isinstance(raw_steps, list) or not raw_steps:
+            raise ValueError("Planner returned no steps")
+        steps = []
+        for index, item in enumerate(raw_steps[:8]):
+            if not isinstance(item, dict):
+                continue
+            tool = item.get("tool", "none")
+            if tool not in {"none", "memory.search"}:
+                tool = "none"
+            approval = bool(item.get("requires_approval", False)) or tool == "none"
+            steps.append({"id": index + 1, "title": str(item.get("title", f"Step {index + 1}"))[:160], "description": str(item.get("description", ""))[:600], "tool": tool, "requires_approval": approval, "status": "pending", "observation": ""})
+        if not steps:
+            raise ValueError("Planner returned no valid steps")
+        update_task(session_id, task_id, status="running", plan=steps)
+        observations = []
+        for step in steps:
+            if step["tool"] == "memory.search":
+                try:
+                    memories = list_memories(session_id, 20)
+                    step["status"] = "completed"
+                    step["observation"] = f"Retrieved {len(memories)} saved memories."
+                    observations.append({"step": step["title"], "memories": memories[:8]})
+                except Exception as exc:
+                    step["status"] = "failed"
+                    step["observation"] = "Memory search failed: " + str(exc)[:180]
+            elif step["requires_approval"]:
+                step["status"] = "waiting_approval"
+                step["observation"] = "Requires a connected tool or approval; no external action was taken."
+        blocked = any(step["status"] == "waiting_approval" for step in steps)
+        failed = any(step["status"] == "failed" for step in steps)
+        final_status = "waiting_approval" if blocked else ("failed" if failed else "completed")
+        summary = await provider.chat([{"role": "system", "content": "Summarize truthfully. Separate completed steps from blocked steps. Return JSON with a reply string. Never claim unperformed actions."}, {"role": "user", "content": json.dumps({"goal": task["goal"], "steps": steps, "observations": observations, "criteria": parsed.get("completion_criteria", [])}, ensure_ascii=False)}], temperature=0.2, top_p=0.85, num_ctx=8192, num_predict=300)
+        result = str(extract_json(summary.content).get("reply", "")).strip() or "Plan prepared. Review the step statuses."
+        task = update_task(session_id, task_id, status=final_status, plan=steps, result=result)
+        return {"task": task, "message": result, "model": planned.model}
+    except httpx.ConnectError as exc:
+        update_task(session_id, task_id, status="failed", result="Ollama unavailable; saved task can be retried.")
+        raise HTTPException(status_code=503, detail="Ollama unavailable; saved task can be retried.") from exc
+    except Exception as exc:
+        log.exception("Agent task execution failed")
+        update_task(session_id, task_id, status="failed", result="Task planning failed: " + str(exc)[:240])
+        raise HTTPException(status_code=502, detail="Agent task planning failed. Check backend logs.") from exc
 
 @app.post("/api/chat", response_model=ChatResponse)
 async def chat(payload: ChatRequest):
