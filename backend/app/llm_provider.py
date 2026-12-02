@@ -40,11 +40,22 @@ class OllamaProvider:
             "stream": False,
             "keep_alive": "-1h",
         }
-        # Keep provider defaults predictable while allowing callers to override
-        # Ollama request options such as format, temperature and num_predict.
+        # Ollama generation controls belong under "options"; response format
+        # is a top-level API field. Accept both our flat call style and an
+        # explicitly supplied options dictionary.
         request_options = options.pop("options", None)
-        if request_options is not None:
-            payload["options"] = request_options
+        ollama_options = dict(request_options) if isinstance(request_options, dict) else {}
+        option_names = {
+            "temperature", "top_p", "top_k", "num_ctx", "num_predict",
+            "repeat_penalty", "repeat_last_n", "seed", "stop", "num_batch",
+            "num_gpu", "mirostat", "mirostat_tau", "mirostat_eta",
+            "tfs_z", "typical_p", "presence_penalty", "frequency_penalty",
+        }
+        for key in tuple(options):
+            if key in option_names:
+                ollama_options[key] = options.pop(key)
+        if ollama_options:
+            payload["options"] = ollama_options
         payload.update(options)
 
         async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=5.0)) as client:
