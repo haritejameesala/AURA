@@ -2,7 +2,7 @@ import unittest
 
 from app.agent_intents import (
     asks_serious_expression, asks_to_laugh, asks_user_name,
-    classify_avatar_action, extract_user_name,
+    classify_avatar_action, extract_user_name, extract_memory_candidates,
 )
 
 
@@ -27,6 +27,14 @@ class AgentIntentTests(unittest.TestCase):
 
     def test_telugu_laugh(self):
         self.assertTrue(asks_to_laugh("నవ్వు"))
+
+    def test_automatic_preference_memory(self):
+        facts = extract_memory_candidates("I prefer concise answers")
+        self.assertTrue(any(category == "preference" for _, category, _ in facts))
+
+    def test_automatic_project_memory(self):
+        facts = extract_memory_candidates("I am building AURA")
+        self.assertTrue(any(category == "project" for _, category, _ in facts))
 
     def test_serious_expression(self):
         self.assertTrue(asks_serious_expression("can you give serious expression"))
