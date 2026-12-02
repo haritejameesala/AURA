@@ -98,6 +98,12 @@ class AgentRuntime:
                  if item.get("role") == "user" and parse_actions(item.get("content", ""))),
                 "",
             )
+            if not previous_user:
+                previous_user = next(
+                    (item.get("content", "") for item in reversed(history or [])
+                     if item.get("role") == "assistant" and len(parse_actions(item.get("content", ""))) >= 2),
+                    "",
+                )
             follow_up = bool(re.fullmatch(
                 r"\s*(?:do(?: it| that| them)?\s*)?(?:for\s*)?\d*\s*(?:times|more times)?\s*"
                 r"(?:again|repeat|do it|do that|do for \d+ times)?\s*[.!]?\s*",
