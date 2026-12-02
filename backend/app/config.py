@@ -10,7 +10,9 @@ class Settings:
     host: str = os.getenv("AURA_HOST", "127.0.0.1")
     port: int = int(os.getenv("AURA_PORT", "8000"))
     ollama_base_url: str = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
-    ollama_model: str = os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b")
+    ollama_model: str = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
+    ollama_embedding_model: str = os.getenv("OLLAMA_EMBEDDING_MODEL", "nomic-embed-text")
+    database_url: str = os.getenv("DATABASE_URL", "")
     allowed_origins: tuple[str, ...] = tuple(
         item.strip() for item in os.getenv(
             "AURA_ALLOWED_ORIGINS",
