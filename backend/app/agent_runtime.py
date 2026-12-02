@@ -37,6 +37,10 @@ class AgentRuntime:
             "description": "Trigger a supported avatar gesture or expression.",
             "side_effect": False,
         },
+        "avatar.perform_sequence": {
+            "description": "Perform a sequence of supported avatar gestures one by one.",
+            "side_effect": False,
+        },
     }
 
     EXTERNAL_ACTION_PATTERNS = (
@@ -54,10 +58,10 @@ class AgentRuntime:
         ))
         if not sequence_request:
             return []
-        previous_assistant = next(
-            (item.get("content", "") for item in reversed(history or [])
-             if item.get("role") == "assistant"),
-            "",
+        previous_assistant = " ".join(
+            item.get("content", "")
+            for item in (history or [])[-20:]
+            if item.get("role") == "assistant"
         ).lower()
         aliases = {
             "wave": r"\b(wave|waving)\b",
