@@ -461,7 +461,7 @@ function VRMAvatar({
           depthWrite: false,
         });
         const lipMaterial = new THREE.MeshStandardMaterial({
-          color: "#b96f72", roughness: 0.58, metalness: 0,
+          color: "#a85d68", roughness: 0.5, metalness: 0,
           side: THREE.DoubleSide, depthWrite: false,
         });
         const opening = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), mouthMaterial);
@@ -506,8 +506,8 @@ function VRMAvatar({
           const isNamedSkin = /(skin|face|body|head)/.test(label);
           const isFaceSurface = nearFace && !/(hair|eye|brow|lash|mouth|tooth)/.test(label);
           if (material?.color && (isNamedSkin || isFaceSurface) && !/(hair|eye|brow|lash|mouth|tooth)/.test(label)) {
-            material.color.lerp(new THREE.Color("#e8b49b"), 0.78);
-            if ("roughness" in material) material.roughness = Math.max(0.58, material.roughness ?? 0.7);
+            material.color.lerp(new THREE.Color("#c99580"), 0.92);
+            if ("roughness" in material) material.roughness = 0.72;
             material.needsUpdate = true;
             adjustedMaterials.push(label.trim() || object.name || "unnamed face mesh");
           }
@@ -622,7 +622,7 @@ function Studio({
       <meshStandardMaterial color="#20283b" roughness={0.88} metalness={0.08} />
     </mesh>
     <VRMAvatar vrmRef={vrmRef} engineRef={engineRef} eyeTarget={eyeTarget} expressionTarget={expressionTarget} behaviourRef={behaviourRef} orchestratorRef={orchestratorRef} onReady={onReady} />
-    <OrbitControls enablePan={false} minDistance={3.2} maxDistance={9} target={[0, 0.65, 0]} />
+    <OrbitControls enablePan={false} minDistance={3.2} maxDistance={9} target={[0.55, 0.78, 0]} />
   </>;
 }
 
@@ -771,7 +771,7 @@ function App() {
       </header>
 
       <section className="studio">
-        <Canvas shadows camera={{ position: [0, 1.35, 6.5], fov: 42 }}>
+        <Canvas shadows camera={{ position: [0.55, 1.3, 5.3], fov: 38 }}>
           <Studio vrmRef={vrmRef} engineRef={engineRef} eyeTarget={eyeTarget} expressionTarget={expressionTarget} behaviourRef={behaviourRef} orchestratorRef={orchestratorRef} onReady={handleReady} />
         </Canvas>
 
