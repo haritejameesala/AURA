@@ -447,6 +447,7 @@ function VRMAvatar({
         mouthGroup.name = "AURA_procedural_mouth";
         const eyeMidpoint = new THREE.Vector3();
         if (leftEye && rightEye) {
+          headBone.updateWorldMatrix(true, false);
           const leftWorld = leftEye.getWorldPosition(new THREE.Vector3());
           const rightWorld = rightEye.getWorldPosition(new THREE.Vector3());
           eyeMidpoint.copy(leftWorld).add(rightWorld).multiplyScalar(0.5);
@@ -487,16 +488,28 @@ function VRMAvatar({
         mouthOpeningRef.current = opening;
       }
       const adjustedMaterials: string[] = [];
+      headBone?.updateWorldMatrix(true, false);
+      const headWorldPosition = headBone?.getWorldPosition(new THREE.Vector3()) ?? new THREE.Vector3();
+      vrm.scene.updateMatrixWorld(true);
       vrm.scene.traverse((object: any) => {
         if (!object.isMesh) return;
         const materials = Array.isArray(object.material) ? object.material : [object.material];
+        const bounds = object.geometry?.boundingBox || (object.geometry?.computeBoundingBox(), object.geometry?.boundingBox);
+        const worldBounds = bounds?.clone();
+        if (worldBounds) worldBounds.applyMatrix4(object.matrixWorld);
+        const center = worldBounds?.getCenter(new THREE.Vector3());
+        const size = worldBounds?.getSize(new THREE.Vector3());
+        const nearFace = !!center && center.distanceTo(headWorldPosition) < 0.15
+          && !!size && size.x < 0.34 && size.y < 0.42;
         for (const material of materials) {
           const label = `${object.name || ""} ${material?.name || ""}`.toLowerCase();
-          if (material?.color && /(skin|face|body|head)/.test(label) && !/(hair|eye|brow|lash|mouth)/.test(label)) {
-            material.color.set("#e9b99f");
-            material.roughness = Math.max(0.55, material.roughness ?? 0.7);
+          const isNamedSkin = /(skin|face|body|head)/.test(label);
+          const isFaceSurface = nearFace && !/(hair|eye|brow|lash|mouth|tooth)/.test(label);
+          if (material?.color && (isNamedSkin || isFaceSurface) && !/(hair|eye|brow|lash|mouth|tooth)/.test(label)) {
+            material.color.lerp(new THREE.Color("#e8b49b"), 0.78);
+            if ("roughness" in material) material.roughness = Math.max(0.58, material.roughness ?? 0.7);
             material.needsUpdate = true;
-            adjustedMaterials.push(label.trim());
+            adjustedMaterials.push(label.trim() || object.name || "unnamed face mesh");
           }
         }
       });
