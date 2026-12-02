@@ -181,18 +181,10 @@ async def chat(payload: ChatRequest):
     agent_route = agent_runtime.route(latest_user)
     agent_instruction = ""
     if agent_route.intent == "multi_step_task":
-        agent_instruction = "\\nThe user has requested a multi-step task. Give a practical ordered plan, identify assumptions, and distinguish actions you can perform from actions requiring tools or confirmation. Do not claim to have executed work that has not been performed."
+        agent_instruction = "\nThe user has requested a multi-step task. Give a practical ordered plan, identify assumptions, and distinguish actions you can perform from actions requiring tools or confirmation. Do not claim to have executed work that has not been performed."
     elif agent_route.requires_confirmation:
-        agent_instruction = "\\nThe request may affect an external service or user data. Do not claim to have sent, purchased, booked, deleted, or changed anything. Explain that explicit confirmation and an authorized integration are required."
+        agent_instruction = "\nThe request may affect an external service or user data. Do not claim to have sent, purchased, booked, deleted, or changed anything. Explain that explicit confirmation and an authorized integration are required."
     system += agent_instruction
-    body = {
-        "model": settings.ollama_model,
-        "messages": [{"role": "system", "content": system}, *conversation],
-        "stream": False,
-        "format": "json",
-        "options": {"temperature": 0.65, "top_p": 0.9, "num_ctx": 8192, "num_predict": 384},
-        "keep_alive": "-1h",
-    }
     try:
         model_reply = await provider.chat(
             [{"role": "system", "content": system}, *conversation],
