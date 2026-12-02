@@ -404,7 +404,7 @@ export class MotionEngine {
       this.elapsed += dt;
       const duration = this.activeMotion.duration;
       if (this.elapsed >= duration) {
-        if (this.activeMotion.loop) this.elapsed %= duration;
+        if (this.activeMotion.loop && this.sequence.length <= 1) this.elapsed %= duration;
         else this.advanceMotion();
       }
     }
