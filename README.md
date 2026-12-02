@@ -7,7 +7,7 @@ AURA is a browser-based 3D companion built around a calibrated VRM avatar, natur
 - **Avatar runtime:** React, Three.js, React Three Fiber and VRM.
 - **Motion:** hand-authored Motion Engine clips, breathing and idle dynamics, conversation-aware gaze, listening nods and semantic gestures.
 - **Facial behaviour:** emotion-driven VRM expressions blend smoothly over time instead of switching abruptly; blink animation remains independently layered.
-- **Local AI brain:** FastAPI backend connected to Ollama; local dialogue model `qwen2.5:3b` with `nomic-embed-text` semantic memory embeddings.
+- **Local AI brain:** FastAPI backend connected to Ollama; local dialogue model `llama3:latest` with `nomic-embed-text` semantic memory embeddings.
 - **Conversation:** text chat, browser microphone input (Chrome SpeechRecognition where available), semantic emotion/expression/gesture plans and local chat-history persistence in browser storage.
 - **Neural voice:** optional local Kokoro streaming TTS, browser speech fallback, audio-envelope-driven mouth movement and speaking-body motion.
 - **Motion commands:** wave, nod, head shake, explain, point, celebrate, dance, jump and stop.
@@ -20,7 +20,7 @@ AURA is a browser-based 3D companion built around a calibrated VRM avatar, natur
 Ollama normally runs as a Windows background service. Confirm the model is available:
 ```powershell
 ollama list
-ollama pull qwen2.5:3b
+ollama pull llama3:latest
 ollama pull nomic-embed-text
 ```
 
