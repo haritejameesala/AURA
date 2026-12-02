@@ -141,7 +141,7 @@ async def chat(payload: ChatRequest):
     recent = payload.messages[-24:]
     conversation = [{"role": item.role, "content": item.content} for item in recent]
     latest_user = next((item.content for item in reversed(recent) if item.role == "user"), "")
-    agent_route = agent_runtime.route(latest_user)
+    agent_route = agent_runtime.route(latest_user, conversation[:-1])
 
     # Retain only explicit, high-confidence profile statements.
     candidates = extract_memory_candidates(latest_user)
@@ -189,6 +189,23 @@ async def chat(payload: ChatRequest):
                 agent_intent="memory",
                 agent_mode="execute",
             )
+
+    # Execute ordered avatar actions as a single finite sequence.
+    if agent_route.intent == "avatar_action_sequence" and agent_route.tool_calls:
+        actions = agent_route.tool_calls[0]["arguments"]["actions"]
+        return ChatResponse(
+            reply="I'll perform each action one at a time: " + ", ".join(actions) + ".",
+            plan=SpeechPlan(
+                emotion="excited",
+                expression="happy",
+                gesture_sequence=actions,
+                delivery="playful",
+            ),
+            model=settings.ollama_model,
+            language=response_language,
+            agent_intent="avatar_action_sequence",
+            agent_mode="execute",
+        )
 
     # Execute only the local, allowlisted memory tools selected by the runtime.
     if agent_route.intent == "memory" and agent_route.tool_calls:
