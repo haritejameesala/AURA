@@ -743,8 +743,17 @@ function App() {
     setActiveMotion("Idle");
   }
 
-  function handleChatGesture(gesture: string) {
+  function handleChatGesture(gesture: string, sequence?: string[]) {
     if (cameraEnabled) setCameraEnabled(false);
+    if (sequence?.length) {
+      const valid = sequence.filter((name) => ["wave", "nod", "shakeHead", "explain", "point", "celebrate", "dance", "jump"].includes(name));
+      if (valid.length) {
+        setExpression("happy");
+        engineRef.current?.playSequence(valid);
+        setActiveMotion("Sequence · " + valid.join(" → "));
+      }
+      return;
+    }
     if (gesture === "celebrate") playCelebration();
     else if (gesture === "dance") playMotion("dance");
     else if (gesture === "jump") playMotion("jump");
