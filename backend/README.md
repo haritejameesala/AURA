@@ -103,3 +103,12 @@ docker compose logs aura-db
 \`\`\`
 
 If you change \`backend/.env\`, restart FastAPI. The API health response reports memory database status separately from Ollama.
+
+
+## Agent runtime and model providers
+
+The chat API uses an `LLMProvider` interface (`backend/app/llm_provider.py`). The current `OllamaProvider` is configured from `OLLAMA_BASE_URL`, `OLLAMA_MODEL` and `OLLAMA_EMBEDDING_MODEL`. The default dialogue model is `llama3:latest`; changing providers later does not require changing memory, chat schemas, voice or avatar code.
+
+The agent runtime (`backend/app/agent_runtime.py`) routes clear avatar commands, memory commands, normal conversation and multi-step task requests. It exposes the local tool catalog at `GET /api/agent/tools`. Current local capabilities are memory search/save/forget and supported avatar actions. Requests that could send messages, make purchases, publish content, install software, or change external data are marked `confirmation_required`; no external action is executed by this runtime.
+
+Multi-step requests are directed to structured planning responses. The chat response includes `agent_intent`, `agent_mode` and `requires_confirmation`; the frontend surfaces planning and confirmation states. This is a guarded local agent foundation, not yet a general-purpose autonomous computer-use agent.
