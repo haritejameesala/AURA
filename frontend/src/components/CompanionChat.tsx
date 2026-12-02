@@ -162,7 +162,7 @@ export default function CompanionChat({
     } catch { /* Browser speech remains available as fallback. */ }
   };
 
-  const browserSpeak = (text: string, delivery: Reply["plan"]["delivery"], languageCode = language) => {
+  const browserSpeak = (text: string, delivery: Reply["plan"]["delivery"], languageCode = language, onPlaybackStart?: () => void) => {
     if (!("speechSynthesis" in window)) {
       onConversationState("idle");
       return;
@@ -185,7 +185,10 @@ export default function CompanionChat({
     utterance.rate = delivery === "gentle" || delivery === "empathetic" ? 0.91
       : delivery === "excited" ? 1.08 : delivery === "playful" ? 1.02 : 0.98;
     utterance.pitch = delivery === "playful" || delivery === "excited" ? 1.12 : 1.04;
-    utterance.onstart = () => onConversationState("speaking");
+    utterance.onstart = () => {
+      onConversationState("speaking");
+      onPlaybackStart?.();
+    };
     utterance.onboundary = (event) => {
       const remaining = Math.max(0, text.length - (event.charIndex || 0));
       onSpeechLevel(Math.min(1, 0.2 + remaining / Math.max(1, text.length) * 0.65));
@@ -231,9 +234,11 @@ export default function CompanionChat({
     delivery: Reply["plan"]["delivery"],
     speechLanguage = language,
     vocalizations: Reply["plan"]["vocalizations"] = [],
+    onPlaybackStart?: () => void,
   ) => {
     let streamStarted = false;
     if (!voiceEnabled) {
+      onPlaybackStart?.();
       onConversationState("idle");
       return;
     }
@@ -245,7 +250,7 @@ export default function CompanionChat({
     if (speechLanguage !== "auto" && speechLanguage !== "English") {
       // Kokoro is configured for English. Use an installed matching system voice
       // for other languages instead of sending unsupported text to the English pipeline.
-      browserSpeak(text, delivery, speechLanguage);
+      browserSpeak(text, delivery, speechLanguage, onPlaybackStart);
       if (reaction?.placement === "during") {
         const timer = window.setTimeout(() => {
           void playVocalization(reaction.kind, reaction.intensity, speechLanguage);
@@ -363,7 +368,13 @@ export default function CompanionChat({
           if (!receivedAudio) {
             receivedAudio = true;
             streamStarted = true;
-            onConversationState("speaking");
+            const playbackLead = Math.max(0, (startAt - context.currentTime) * 1000);
+            window.setTimeout(() => {
+              if (!finished) {
+                onConversationState("speaking");
+                onPlaybackStart?.();
+              }
+            }, playbackLead);
             measure();
             if (reaction?.placement === "during") {
               const timer = window.setTimeout(() => {
@@ -385,7 +396,7 @@ export default function CompanionChat({
       if ((error as Error).name === "AbortError") return;
       const reason = error instanceof Error ? error.message : "unknown audio error";
       setStatus("Voice stream error · " + reason.slice(0, 72));
-      if (!streamStarted) browserSpeak(text, delivery);
+      if (!streamStarted) browserSpeak(text, delivery, speechLanguage, onPlaybackStart);
       else onConversationState("idle");
     }
   };
@@ -428,7 +439,7 @@ export default function CompanionChat({
         setMessages(current => [...current, { role: "assistant", content: report }]);
         setStatus("Agent task " + status);
         if (status === "completed") onEmotion("happy");
-        void speak(runData.message || "I've saved your task.", "conversational");
+        await speak(runData.message || "I've saved your task.", "conversational");
       } catch (err) {
         const message = err instanceof Error ? err.message : "Agent task failed";
         setError(message);
@@ -552,15 +563,23 @@ export default function CompanionChat({
       else if (data.agent_intent === "avatar_action") setStatus("Avatar action · " + data.model);
       else setStatus("Ready · " + data.model);
       if (data.language && data.language !== "Auto") setLanguage(data.language);
-      onEmotion(data.plan?.emotion || "neutral");
-      onExpression(data.plan?.expression || "neutral");
-      if (data.plan?.gesture_sequence?.length) onGesture("none", data.plan.gesture_sequence);
-      else if (data.plan?.gesture && data.plan.gesture !== "none") onGesture(data.plan.gesture);
+      const beginPerformance = () => {
+        onEmotion(data.plan?.emotion || "neutral");
+        onExpression(data.plan?.expression || "neutral");
+        if (data.plan?.gesture_sequence?.length) onGesture("none", data.plan.gesture_sequence);
+        else if (data.plan?.gesture && data.plan.gesture !== "none") onGesture(data.plan.gesture);
+      };
       const delay = Math.min(1200, Math.max(0, data.plan?.pause_ms || 0));
       if (speechTimerRef.current !== null) window.clearTimeout(speechTimerRef.current);
       speechTimerRef.current = window.setTimeout(() => {
         speechTimerRef.current = null;
-        if (mountedRef.current) speak(data.reply, data.plan?.delivery || "conversational", data.language || language, data.plan?.vocalizations || []);
+        if (mountedRef.current) void speak(
+          data.reply,
+          data.plan?.delivery || "conversational",
+          data.language || language,
+          data.plan?.vocalizations || [],
+          beginPerformance,
+        );
       }, delay);
     } catch (err) {
       if ((err as Error).name !== "AbortError") {
