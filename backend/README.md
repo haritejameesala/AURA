@@ -112,3 +112,16 @@ The chat API uses an `LLMProvider` interface (`backend/app/llm_provider.py`). Th
 The agent runtime (`backend/app/agent_runtime.py`) routes clear avatar commands, memory commands, normal conversation and multi-step task requests. It exposes the local tool catalog at `GET /api/agent/tools`. Current local capabilities are memory search/save/forget and supported avatar actions. Requests that could send messages, make purchases, publish content, install software, or change external data are marked `confirmation_required`; no external action is executed by this runtime.
 
 Multi-step requests are directed to structured planning responses. The chat response includes `agent_intent`, `agent_mode` and `requires_confirmation`; the frontend surfaces planning and confirmation states. This is a guarded local agent foundation, not yet a general-purpose autonomous computer-use agent.
+
+
+## Persistent agent task core
+
+AURA now exposes a durable task API backed by the same PostgreSQL database configured through `DATABASE_URL` (SQLite is used only when PostgreSQL is not configured). Tasks are scoped to the browser profile, retain the goal, ordered plan, per-step status, observations and final report, and are recovered to the queued state after an interrupted backend run.
+
+Endpoints:
+- `POST /api/agent/tasks` — create a task with `{"session_id":"...","goal":"..." }`.
+- `GET /api/agent/tasks?session_id=...` — list recent tasks.
+- `GET /api/agent/tasks/{task_id}?session_id=...` — inspect task state.
+- `POST /api/agent/tasks/{task_id}/run?session_id=...` — plan and execute currently allowlisted local operations.
+
+The first execution loop supports safe local memory retrieval. Steps that require tools not yet connected (web research, file editing, code execution, external messaging, purchases, etc.) remain in `waiting_approval`; AURA must not claim they were completed. This is a persistent agent foundation, not yet unrestricted autonomous computer use. Add new capabilities through explicit, permission-scoped tools rather than allowing model-generated arbitrary commands.
