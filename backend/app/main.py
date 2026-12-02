@@ -12,8 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
 from .prompts import SYSTEM_PROMPT
 from .schemas import ChatRequest, ChatResponse, SpeechPlan, SpeechRequest, MemoryCreateRequest
-from .memory import list_memories, add_memory, delete_memory, clear_memories
-from .agent_intents import classify_avatar_action, extract_user_name, asks_user_name, asks_to_laugh, asks_serious_expression
+from .memory import list_memories, add_memory, delete_memory, clear_memories, search_memories, database_status
+from .agent_intents import classify_avatar_action, extract_user_name, extract_memory_candidates, asks_user_name, asks_to_laugh, asks_serious_expression
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("aura")
@@ -93,6 +93,29 @@ def extract_json(raw: str) -> dict[str, Any]:
         raise ValueError("The model did not return a JSON object")
     return json.loads(text[start:end + 1])
 
+
+
+async def create_embedding(text: str) -> list[float] | None:
+    """Create a local semantic embedding with Ollama; gracefully degrade to ranked facts."""
+    if not text.strip():
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=3.0)) as client:
+            response = await client.post(
+                f"{settings.ollama_base_url}/api/embed",
+                json={"model": settings.ollama_embedding_model, "input": text[:4000]},
+            )
+            response.raise_for_status()
+            vectors = response.json().get("embeddings") or []
+            vector = vectors[0] if vectors else None
+            if not isinstance(vector, list) or len(vector) != 768:
+                log.warning("Embedding model must return 768 dimensions; semantic memory is disabled for this request.")
+                return None
+            return [float(value) for value in vector]
+    except Exception as exc:
+        log.warning("Local memory embedding unavailable: %s", str(exc)[:240])
+        return None
+
 @app.get("/health")
 async def health():
     try:
@@ -100,8 +123,13 @@ async def health():
             response = await client.get(f"{settings.ollama_base_url}/api/tags")
             response.raise_for_status()
             models = [item.get("name", "") for item in response.json().get("models", [])]
+        try:
+            memory_db = database_status()
+        except Exception as db_exc:
+            memory_db = {"connected": False, "detail": str(db_exc)[:180]}
         return {
             "status": "ok",
+            "memory_database": memory_db,
             "ollama": "connected",
             "model": settings.ollama_model,
             "model_available": any(
@@ -117,8 +145,16 @@ async def health():
 async def chat(payload: ChatRequest):
     recent = payload.messages[-24:]
     conversation = [{"role": item.role, "content": item.content} for item in recent]
-    memories = list_memories(payload.session_id)
     latest_user = next((item.content for item in reversed(recent) if item.role == "user"), "")
+    # Automatically retain explicit identity, preference, study, project and goal facts.
+    for content, category, importance in extract_memory_candidates(latest_user):
+        vector = await create_embedding(content)
+        try:
+            add_memory(payload.session_id, content, category, importance, vector)
+        except Exception:
+            log.exception("Automatic memory extraction could not be persisted")
+    query_embedding = await create_embedding(latest_user)
+    memories = search_memories(payload.session_id, query_embedding, limit=8)
     # Save explicit first-person identity statements as durable profile facts.
     user_name = extract_user_name([{"role": item.role, "content": item.content} for item in recent])
     if user_name:
