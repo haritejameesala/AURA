@@ -164,6 +164,7 @@ export default function CompanionChat({
 
   const browserSpeak = (text: string, delivery: Reply["plan"]["delivery"], languageCode = language, onPlaybackStart?: () => void) => {
     if (!("speechSynthesis" in window)) {
+      onPlaybackStart?.();
       onConversationState("idle");
       return;
     }
@@ -190,8 +191,12 @@ export default function CompanionChat({
       onPlaybackStart?.();
     };
     utterance.onboundary = (event) => {
-      const remaining = Math.max(0, text.length - (event.charIndex || 0));
+      const index = Math.max(0, event.charIndex || 0);
+      const remaining = Math.max(0, text.length - index);
       onSpeechLevel(Math.min(1, 0.2 + remaining / Math.max(1, text.length) * 0.65));
+      const char = (text[index] || "").toLowerCase();
+      onViseme("aeiou".includes(char) ? (char === "a" ? "aa" : char === "e" || char === "i" ? "ee" : char === "o" ? "oh" : "ou")
+        : "bmp".includes(char) ? "sil" : "ih");
     };
     utterance.onend = () => {
       onSpeechLevel(0);
