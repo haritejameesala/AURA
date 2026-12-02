@@ -40,8 +40,8 @@ class AgentRuntime:
     }
 
     EXTERNAL_ACTION_PATTERNS = (
-        r"\b(send|email|message|post|publish|purchase|buy|book|order|delete file|run command|install)\b",
-        r"\b(transfer money|submit application|share my|upload my)\b",
+        r"^(?:please\s+)?(?:send|email|post|publish|purchase|buy|book|order|install|delete)\b",
+        r"\b(?:transfer money|submit (?:the )?application|share my .+|upload my .+)\b",
     )
 
     def route(self, text: str) -> AgentRoute:
@@ -89,7 +89,7 @@ class AgentRuntime:
                 requires_confirmation=True,
                 explanation="This request could affect an external service or user data. No external action is available or will be taken without explicit confirmation and an authorized tool.",
             )
-        if re.search(r"\b(plan|organize|build|create|implement|research|compare|design)\b", value, re.IGNORECASE):
+        if re.search(r"^(?:please\\s+)?(?:plan|organize|build|create|implement|research|compare|design)\\b|^(?:help me|let.s)\\s+(?:to\\s+)?(?:plan|organize|build|create|implement|research|compare|design)\\b", value, re.IGNORECASE):
             return AgentRoute(
                 intent="multi_step_task",
                 mode="plan",
