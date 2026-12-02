@@ -32,6 +32,12 @@ class AgentIntentTests(unittest.TestCase):
         facts = extract_memory_candidates("I prefer concise answers")
         self.assertTrue(any(category == "preference" for _, category, _ in facts))
 
+    def test_project_statement_is_not_misread_as_name(self):
+        self.assertIsNone(extract_user_name([{"role": "user", "content": "I am building AURA"}]))
+
+    def test_telugu_dance_spelling_from_chat(self):
+        self.assertEqual(classify_avatar_action("డాన్స్ చెయ్యు"), "dance")
+
     def test_automatic_project_memory(self):
         facts = extract_memory_candidates("I am building AURA")
         self.assertTrue(any(category == "project" for _, category, _ in facts))
