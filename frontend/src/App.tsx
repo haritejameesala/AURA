@@ -461,12 +461,12 @@ function VRMAvatar({
           depthWrite: false,
         });
         const lipMaterial = new THREE.MeshStandardMaterial({
-          color: "#9f4d5c", roughness: 0.46, metalness: 0,
+          color: "#b93658", roughness: 0.34, metalness: 0,
           side: THREE.DoubleSide, depthWrite: false,
         });
         const opening = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), mouthMaterial);
         opening.name = "AURA_mouth_opening";
-        opening.scale.set(0.020, 0.0038, 0.0035);
+        opening.scale.set(0.020, 0.0052, 0.0042);
         opening.position.z = 0.001;
         mouthGroup.add(opening);
         const upperCurve = new THREE.CatmullRomCurve3([
@@ -481,8 +481,18 @@ function VRMAvatar({
           new THREE.Vector3(0, -0.006, 0.004),
           new THREE.Vector3(0.018, -0.001, 0.003),
         ]);
-        mouthGroup.add(new THREE.Mesh(new THREE.TubeGeometry(upperCurve, 20, 0.0025, 8, false), lipMaterial));
-        mouthGroup.add(new THREE.Mesh(new THREE.TubeGeometry(lowerCurve, 16, 0.0028, 8, false), lipMaterial));
+        mouthGroup.add(new THREE.Mesh(new THREE.TubeGeometry(upperCurve, 24, 0.0035, 10, false), lipMaterial));
+        mouthGroup.add(new THREE.Mesh(new THREE.TubeGeometry(lowerCurve, 24, 0.0040, 10, false), lipMaterial));
+        const glossMaterial = new THREE.MeshStandardMaterial({
+          color: "#f08b9f", roughness: 0.24, metalness: 0, side: THREE.DoubleSide,
+          transparent: true, opacity: 0.72, depthWrite: false,
+        });
+        const glossCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-0.009, -0.0022, 0.006),
+          new THREE.Vector3(0, -0.0030, 0.0065),
+          new THREE.Vector3(0.009, -0.0022, 0.006),
+        ]);
+        mouthGroup.add(new THREE.Mesh(new THREE.TubeGeometry(glossCurve, 16, 0.0009, 6, false), glossMaterial));
         headBone.add(mouthGroup);
         mouthGroupRef.current = mouthGroup;
         mouthOpeningRef.current = opening;
