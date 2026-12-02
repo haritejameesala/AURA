@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { calibrateVRMRig, constrainJointOffset, getJointResponse } from "./RigCalibration";
 
 type BoneName = string;
 type Rotation = [number, number, number];
@@ -14,13 +15,15 @@ export type ExternalPose = Pose;
  * affected joints blend from this baseline towards the clip pose and back.
  */
 const motions: Record<string, Motion> = {
-  wave: { duration: 1.8, frames: [
+  wave: { duration: 2.25, frames: [
     { time: 0, pose: {} },
-    { time: 0.35, pose: { leftUpperArm: [0,0,1.15], leftLowerArm: [0,0,0.65] } },
-    { time: 0.65, pose: { leftUpperArm: [0,0,1.15], leftLowerArm: [0,0,1.15], leftHand: [0,0,0.2] } },
-    { time: 0.95, pose: { leftUpperArm: [0,0,1.15], leftLowerArm: [0,0,-0.4] } },
-    { time: 1.25, pose: { leftUpperArm: [0,0,1.15], leftLowerArm: [0,0,1.15] } },
-    { time: 1.8, pose: {} },
+    { time: 0.32, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [0,0,1.28], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], hips: [0,0.015,0.015] } },
+    { time: 0.62, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [0,0,1.28], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], spine: [0.015,0.015,0], hips: [0,0.025,0.02] } },
+    { time: 0.92, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [0,0,1.28], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0], chest: [0,0.02,0] } },
+    { time: 1.22, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [0,0,1.28], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0] } },
+    { time: 1.52, pose: { leftShoulder: [0.04,0,0.08], leftUpperArm: [-0.16,0.08,0.88], leftLowerArm: [0,0,1.28], leftHand: [0,0,0], leftThumbProximal: [0.10,0,0], leftIndexProximal: [0.12,0,0], leftMiddleProximal: [0.15,0,0], leftRingProximal: [0.18,0,0], leftLittleProximal: [0.20,0,0] } },
+    { time: 1.82, pose: { leftShoulder: [0.02,0,0.04], leftUpperArm: [-0.08,0.04,0.48], leftLowerArm: [0.80,0,0.72], leftHand: [0,0,0] } },
+    { time: 2.25, pose: {} },
   ]},
   raiseLeft: { duration: 1.2, frames: [
     { time: 0, pose: {} }, { time: 0.6, pose: { leftUpperArm: [0,0,1.5], leftLowerArm: [0,0,0.1] } },
@@ -30,32 +33,105 @@ const motions: Record<string, Motion> = {
     { time: 0, pose: {} }, { time: 0.6, pose: { rightUpperArm: [0,0,-1.5], rightLowerArm: [0,0,-0.1] } },
     { time: 1.2, pose: { rightUpperArm: [0,0,-1.5], rightLowerArm: [0,0,-0.1] } },
   ]},
-  point: { duration: 1.5, frames: [
-    { time: 0, pose: {} }, { time: 0.45, pose: { rightUpperArm: [0,0,-1], rightLowerArm: [0,0,-0.5], rightHand: [0,0,0.2], head: [0,0.12,0] } },
-    { time: 1, pose: { rightUpperArm: [0,0,-1], rightLowerArm: [0,0,-0.5], rightHand: [0,0,0.2], head: [0,0.12,0] } }, { time: 1.5, pose: {} },
+  point: { duration: 1.8, frames: [
+    { time: 0, pose: {} },
+    { time: 0.48, pose: {
+      rightShoulder: [0.02,0,0.04], rightUpperArm: [-0.04,0,-1.02],
+      rightLowerArm: [0,0,-0.48], rightHand: [0,0,0],
+      rightThumbProximal: [0.12,0,0],
+      rightIndexProximal: [0,0,0], rightIndexIntermediate: [0,0,0], rightIndexDistal: [0,0,0],
+      rightMiddleProximal: [0.34,0,0], rightMiddleIntermediate: [0.25,0,0], rightMiddleDistal: [0.16,0,0],
+      rightRingProximal: [0.36,0,0], rightRingIntermediate: [0.26,0,0], rightRingDistal: [0.17,0,0],
+      rightLittleProximal: [0.38,0,0], rightLittleIntermediate: [0.27,0,0], rightLittleDistal: [0.18,0,0],
+      head: [0,0.10,0], chest: [0,0.025,0],
+    } },
+    { time: 1.18, pose: {
+      rightShoulder: [0.02,0,0.04], rightUpperArm: [-0.04,0,-1.02],
+      rightLowerArm: [0,0,-0.48], rightHand: [0,0,0],
+      rightThumbProximal: [0.12,0,0],
+      rightIndexProximal: [0,0,0], rightIndexIntermediate: [0,0,0], rightIndexDistal: [0,0,0],
+      rightMiddleProximal: [0.34,0,0], rightMiddleIntermediate: [0.25,0,0], rightMiddleDistal: [0.16,0,0],
+      rightRingProximal: [0.36,0,0], rightRingIntermediate: [0.26,0,0], rightRingDistal: [0.17,0,0],
+      rightLittleProximal: [0.38,0,0], rightLittleIntermediate: [0.27,0,0], rightLittleDistal: [0.18,0,0],
+      head: [0,0.10,0], chest: [0,0.025,0],
+    } },
+    { time:  1.8, pose: {} },
+  ]},
+  explain: { duration: 2.8, frames: [
+    { time: 0, pose: {} },
+    { time: 0.65, pose: {
+      leftShoulder: [0.02,0,0.05], rightShoulder: [0.02,0,-0.05],
+      leftUpperArm: [0.02,0,-0.38], rightUpperArm: [-0.02,0,0.38],
+      leftLowerArm: [0,0,0.48], rightLowerArm: [0,0,-0.48],
+      leftHand: [0,0,0], rightHand: [0,0,0],
+      chest: [-0.025,0,0], head: [0.015,0,0],
+    } },
+    { time: 1.35, pose: {
+      leftShoulder: [0.02,0,0.05], rightShoulder: [0.02,0,-0.05],
+      leftUpperArm: [0.02,0,-0.38], rightUpperArm: [-0.02,0,0.38],
+      leftLowerArm: [0,0,0.48], rightLowerArm: [0,0,-0.48],
+      leftHand: [0,0,0], rightHand: [0,0,0],
+      chest: [0.025,0.025,0], head: [-0.015,0,0],
+    } },
+    { time: 2.15, pose: {
+      leftUpperArm: [0.02,0,-0.30], rightUpperArm: [-0.02,0,0.30],
+      leftLowerArm: [0,0,0.42], rightLowerArm: [0,0,-0.42],
+      leftHand: [0,0,0], rightHand: [0,0,0],
+    } },
+    { time: 2.8, pose: {} },
   ]},
   nod: { duration: 1.3, frames: [
     { time: 0, pose: {} }, { time: 0.3, pose: { head: [0.25,0,0], neck: [0.08,0,0] } },
     { time: 0.65, pose: { head: [-0.1,0,0], neck: [-0.04,0,0] } }, { time: 1, pose: { head: [0.16,0,0] } }, { time: 1.3, pose: {} },
   ]},
+  jump: { duration: 1.35, frames: [
+    { time: 0, pose: {} },
+    { time: 0.24, pose: {
+      spine: [0.10,0,0], chest: [0.06,0,0],
+      leftUpperLeg: [-0.18,0,0.025], rightUpperLeg: [-0.18,0,-0.025],
+      leftLowerLeg: [0.58,0,0], rightLowerLeg: [0.58,0,0],
+      leftUpperArm: [-0.12,0,0.62], rightUpperArm: [-0.12,0,-0.62],
+      leftLowerArm: [0.18,0,0.12], rightLowerArm: [0.18,0,-0.12],
+    } },
+    { time: 0.62, pose: {
+      spine: [-0.035,0,0], chest: [-0.025,0,0],
+      leftUpperLeg: [0.10,0,0.035], rightUpperLeg: [0.10,0,-0.035],
+      leftLowerLeg: [0.28,0,0], rightLowerLeg: [0.28,0,0],
+      leftUpperArm: [0.02,0,1.38], rightUpperArm: [0.02,0,-1.38],
+      leftLowerArm: [0.24,0,0.12], rightLowerArm: [0.24,0,-0.12],
+      head: [-0.04,0,0],
+    } },
+    { time: 0.94, pose: {
+      spine: [0.08,0,0], chest: [0.04,0,0],
+      leftUpperLeg: [-0.12,0,0.025], rightUpperLeg: [-0.12,0,-0.025],
+      leftLowerLeg: [0.66,0,0], rightLowerLeg: [0.66,0,0],
+      leftUpperArm: [0.02,0,1.02], rightUpperArm: [0.02,0,-1.02],
+      leftLowerArm: [0.20,0,0.08], rightLowerArm: [0.20,0,-0.08],
+    } },
+    { time: 1.35, pose: {} },
+  ]},
   shakeHead: { duration: 1.4, frames: [
     { time: 0, pose: {} }, { time: 0.3, pose: { head: [0,-0.28,0], neck: [0,-0.1,0] } },
     { time: 0.65, pose: { head: [0,0.28,0], neck: [0,0.1,0] } }, { time: 1, pose: { head: [0,-0.18,0] } }, { time: 1.4, pose: {} },
   ]},
-  celebrate: { duration: 2.5, frames: [
-    { time: 0, pose: {} }, { time: 0.7, pose: { leftUpperArm: [0,0,1.9], rightUpperArm: [0,0,-1.9], leftLowerArm: [0,0,0.25], rightLowerArm: [0,0,-0.25], chest: [-0.08,0,0], head: [-0.08,0,0] } },
-    { time: 1.5, pose: { leftUpperArm: [0,0,1.75], rightUpperArm: [0,0,-1.75], leftLowerArm: [0,0,0.3], rightLowerArm: [0,0,-0.3], chest: [-0.08,0,0] } }, { time: 2.5, pose: {} },
+  celebrate: { duration: 3.0, frames: [
+    { time: 0, pose: { hips: [0,0,0], spine: [0,0,0], leftUpperLeg: [0,0,0], rightUpperLeg: [0,0,0] } },
+    { time: 0.42, pose: { leftUpperArm: [0.04,0,1.68], rightUpperArm: [-0.04,0,-1.68], leftLowerArm: [0.22,0,0.12], rightLowerArm: [0.22,0,-0.12], leftHand: [0,0,0.08], rightHand: [0,0,-0.08], spine: [-0.045,0,0], chest: [-0.10,0,0], upperChest: [-0.035,0,0], head: [-0.055,0,0], hips: [0.025,0,0.035], leftUpperLeg: [-0.08,0,0.025], rightUpperLeg: [-0.08,0,-0.025], leftLowerLeg: [0.34,0,0], rightLowerLeg: [0.30,0,0], leftFoot: [-0.12,0,0], rightFoot: [-0.10,0,0] } },
+    { time: 0.92, pose: { leftUpperArm: [0.02,0,1.82], rightUpperArm: [-0.02,0,-1.82], leftLowerArm: [0.30,0,0.16], rightLowerArm: [0.30,0,-0.16], spine: [0.025,0.035,0], chest: [0.045,0.025,0], upperChest: [0.02,0,0], head: [0.025,-0.025,0], hips: [-0.045,0.055,-0.045], leftUpperLeg: [0.10,0,-0.04], rightUpperLeg: [-0.08,0,0.04], leftLowerLeg: [0.12,0,0], rightLowerLeg: [0.42,0,0], leftFoot: [-0.04,0,0], rightFoot: [-0.18,0,0] } },
+    { time: 1.48, pose: { leftUpperArm: [0.04,0,1.72], rightUpperArm: [-0.04,0,-1.72], leftLowerArm: [0.24,0,0.12], rightLowerArm: [0.24,0,-0.12], spine: [-0.035,-0.035,0], chest: [-0.08,-0.025,0], upperChest: [-0.025,0,0], head: [-0.035,0.025,0], hips: [0.045,-0.055,0.045], leftUpperLeg: [-0.08,0,0.04], rightUpperLeg: [0.10,0,-0.04], leftLowerLeg: [0.40,0,0], rightLowerLeg: [0.12,0,0], leftFoot: [-0.17,0,0], rightFoot: [-0.04,0,0] } },
+    { time:  2.15, pose: { leftUpperArm: [0.02,0,1.42], rightUpperArm: [-0.02,0,-1.42], leftLowerArm: [0.18,0,0.08], rightLowerArm: [0.18,0,-0.08], spine: [0.015,0.015,0], chest: [0.035,0.015,0], head: [0.015,-0.015,0], hips: [-0.02,0.025,-0.02], leftUpperLeg: [0.035,0,-0.02], rightUpperLeg: [-0.035,0,0.02], leftLowerLeg: [0.22,0,0], rightLowerLeg: [0.18,0,0], leftFoot: [-0.07,0,0], rightFoot: [-0.06,0,0] } },
+    { time: 3.0, pose: {} },
   ]},
   stretch: { duration: 3, frames: [
     { time: 0, pose: {} }, { time: 1, pose: { leftUpperArm: [0,0,1.2], rightUpperArm: [0,0,-1.2], leftLowerArm: [0,0,0.15], rightLowerArm: [0,0,-0.15], chest: [-0.15,0,0] } },
     { time: 2, pose: { leftUpperArm: [0,0,1.2], rightUpperArm: [0,0,-1.2], chest: [-0.1,0,0] } }, { time: 3, pose: {} },
   ]},
   dance: { duration: 4.8, loop: true, frames: [
-    { time: 0, pose: { chest: [0,-0.08,0], leftUpperArm: [0,0,0.5], rightUpperArm: [0,0,-0.5] } },
-    { time: 1.2, pose: { chest: [0,0.12,0], hips: [0,0.08,0], leftUpperArm: [0,0,1], rightUpperArm: [0,0,-0.3] } },
-    { time: 2.4, pose: { chest: [0,-0.12,0], hips: [0,-0.08,0], leftUpperArm: [0,0,0.3], rightUpperArm: [0,0,-1] } },
-    { time: 3.6, pose: { chest: [0,0.12,0], hips: [0,0.08,0], leftUpperArm: [0,0,1], rightUpperArm: [0,0,-0.3] } },
-    { time: 4.8, pose: { chest: [0,-0.08,0], hips: [0,-0.08,0], leftUpperArm: [0,0,0.5], rightUpperArm: [0,0,-0.5] } },
+    { time: 0, pose: { spine: [0.015,-0.04,0.025], chest: [0,-0.08,0.025], upperChest: [0,-0.035,0], hips: [0,-0.10,0.035], leftUpperArm: [0.08,0,0.48], rightUpperArm: [-0.08,0,-0.48], leftUpperLeg: [0.04,0.02,0.035], rightUpperLeg: [-0.04,-0.02,-0.035], leftLowerLeg: [0.16,0,0], rightLowerLeg: [0.10,0,0], leftFoot: [-0.08,0,0], rightFoot: [-0.04,0,0], head: [0.015,-0.025,0] } },
+    { time: 1.2, pose: { spine: [-0.025,0.07,-0.025], chest: [0,0.12,-0.025], upperChest: [0,0.05,0], hips: [0,0.13,-0.06], leftUpperArm: [0.04,0,0.95], rightUpperArm: [-0.08,0,-0.28], leftLowerArm: [0.28,0,0.08], rightLowerArm: [0.18,0,-0.04], leftUpperLeg: [-0.08,-0.03,-0.07], rightUpperLeg: [0.12,0.03,0.07], leftLowerLeg: [0.08,0,0], rightLowerLeg: [0.34,0,0], leftFoot: [-0.04,0,0], rightFoot: [-0.16,0,0], head: [-0.025,0.035,-0.02] } },
+    { time: 2.4, pose: { spine: [0.025,-0.07,0.025], chest: [0,-0.12,0.025], upperChest: [0,-0.05,0], hips: [0,-0.13,0.06], leftUpperArm: [0.08,0,0.28], rightUpperArm: [-0.04,0,-0.95], leftLowerArm: [0.18,0,0.04], rightLowerArm: [0.28,0,-0.08], leftUpperLeg: [0.12,0.03,0.07], rightUpperLeg: [-0.08,-0.03,-0.07], leftLowerLeg: [0.34,0,0], rightLowerLeg: [0.08,0,0], leftFoot: [-0.16,0,0], rightFoot: [-0.04,0,0], head: [0.025,-0.035,0.02] } },
+    { time: 3.6, pose: { spine: [-0.025,0.07,-0.025], chest: [0,0.12,-0.025], upperChest: [0,0.05,0], hips: [0,0.13,-0.06], leftUpperArm: [0.04,0,0.95], rightUpperArm: [-0.08,0,-0.28], leftLowerArm: [0.28,0,0.08], rightLowerArm: [0.18,0,-0.04], leftUpperLeg: [-0.08,-0.03,-0.07], rightUpperLeg: [0.12,0.03,0.07], leftLowerLeg: [0.08,0,0], rightLowerLeg: [0.34,0,0], leftFoot: [-0.04,0,0], rightFoot: [-0.16,0,0], head: [-0.025,0.035,-0.02] } },
+    { time: 4.8, pose: { spine: [0.015,-0.04,0.025], chest: [0,-0.08,0.025], upperChest: [0,-0.035,0], hips: [0,-0.10,0.035], leftUpperArm: [0.08,0,0.48], rightUpperArm: [-0.08,0,-0.48], leftUpperLeg: [0.04,0.02,0.035], rightUpperLeg: [-0.04,-0.02,-0.035], leftLowerLeg: [0.16,0,0], rightLowerLeg: [0.10,0,0], leftFoot: [-0.08,0,0], rightFoot: [-0.04,0,0], head: [0.015,-0.025,0] } },
   ]},
 };
 
@@ -63,15 +139,27 @@ const motions: Record<string, Motion> = {
 // Its upper-arm child vectors point +X on the left and -X on the right.
 // Therefore lowering both arms requires NEGATIVE Z on the left and
 // POSITIVE Z on the right. The previous signs rotated both arms upward.
+const relaxedFingerPose: Pose = {};
+for (const [finger, curl] of [
+  ["Thumb", 0.16], ["Index", 0.22], ["Middle", 0.24], ["Ring", 0.25], ["Little", 0.27],
+] as const) {
+  for (const side of ["left", "right"] as const) {
+    relaxedFingerPose[`${side}${finger}Proximal`] = [curl, 0, 0];
+    relaxedFingerPose[`${side}${finger}Intermediate`] = [curl * 0.72, 0, 0];
+    relaxedFingerPose[`${side}${finger}Distal`] = [curl * 0.45, 0, 0];
+  }
+}
+
 const relaxedPose: Pose = {
   leftShoulder: [0, 0, 0.035],
   rightShoulder: [0, 0, -0.035],
   leftUpperArm: [0.025, 0, -1.49],
   rightUpperArm: [0.025, 0, 1.49],
-  leftLowerArm: [0.10, 0, 0.12],
-  rightLowerArm: [0.10, 0, -0.12],
+  leftLowerArm: [0.28, 0, 0.12],
+  rightLowerArm: [0.28, 0, -0.12],
   leftHand: [0, 0, 0.025],
   rightHand: [0, 0, -0.025],
+  ...relaxedFingerPose,
   leftUpperLeg: [0.015, 0, 0.015],
   rightUpperLeg: [0.015, 0, -0.015],
   leftLowerLeg: [0.045, 0, 0],
@@ -82,7 +170,16 @@ const relaxedPose: Pose = {
 
 export class MotionEngine {
   private bones = new Map<BoneName, THREE.Object3D>();
+  private avatarRoot: THREE.Object3D;
+  private rootBaseY = 0;
   private baseRotations = new Map<BoneName, THREE.Euler>();
+  private rigDiagnostics = {
+    available: [] as string[], missing: [] as string[],
+    segmentLengths: {} as Record<string, number>,
+    armAxes: {} as Record<string, Record<string, number[]>>,
+    limbAxes: {} as Record<string, { restDirection: number[]; restAngle: number; axis: "x" | "y" | "z"; response: number; sign: number }>,
+  };
+
   private sequence: string[] = [];
   private sequenceIndex = 0;
   private elapsed = 0;
@@ -99,29 +196,39 @@ export class MotionEngine {
   private nextMicroGesture = 5.5;
   private gestureElapsed = 0;
   private microGesture = 0;
+  private behaviourPose: Pose = {};
+  private smoothedBehaviourPose: Pose = {};
+  private attentionPitchTarget = 0;
+  private attentionYawTarget = 0;
+  private attentionPitch = 0;
+  private attentionYaw = 0;
 
   constructor(vrm: any) {
-    const boneNames = [
-      "hips","spine","chest","upperChest","neck","head",
-      "leftShoulder","rightShoulder","leftUpperArm","rightUpperArm",
-      "leftLowerArm","rightLowerArm","leftHand","rightHand",
-      "leftUpperLeg","rightUpperLeg","leftLowerLeg","rightLowerLeg",
-      "leftFoot","rightFoot","leftToes","rightToes",
-      "leftThumbMetacarpal","leftThumbProximal","leftThumbDistal",
-      "leftIndexProximal","leftIndexIntermediate","leftIndexDistal",
-      "leftMiddleProximal","leftMiddleIntermediate","leftMiddleDistal",
-      "rightThumbMetacarpal","rightThumbProximal","rightThumbDistal",
-      "rightIndexProximal","rightIndexIntermediate","rightIndexDistal",
-      "rightMiddleProximal","rightMiddleIntermediate","rightMiddleDistal",
-    ];
-    for (const name of boneNames) {
-      const bone = vrm.humanoid.getNormalizedBoneNode(name);
-      if (bone) {
-        this.bones.set(name, bone);
-        this.baseRotations.set(name, bone.rotation.clone());
-      }
-    }
-    console.log("AURA Motion Engine initialized:", Array.from(this.bones.keys()));
+    this.avatarRoot = vrm.scene;
+    this.rootBaseY = vrm.scene.position.y;
+    const rig = calibrateVRMRig(vrm);
+    this.bones = rig.bones;
+    this.baseRotations = rig.baseRotations;
+    this.rigDiagnostics = {
+      available: rig.available,
+      missing: rig.missing,
+      segmentLengths: rig.segmentLengths,
+      armAxes: rig.armAxes,
+      limbAxes: rig.limbAxes,
+    };
+    console.log("AURA calibrated VRM rig:", this.rigDiagnostics);
+    console.table(this.rigDiagnostics.armAxes);
+    console.log("AURA measured limb rest axes (X/Y/Z perturbation probe):");
+    console.table(this.rigDiagnostics.limbAxes);
+  }
+
+  setBehaviourPose(pose: Pose) {
+    this.behaviourPose = pose;
+  }
+
+  setAttentionTarget(pitch: number, yaw: number) {
+    this.attentionPitchTarget = THREE.MathUtils.clamp(pitch, -0.12, 0.12);
+    this.attentionYawTarget = THREE.MathUtils.clamp(yaw, -0.20, 0.20);
   }
 
   get status() { return this.externalPose ? "Live Mirror" : this.activeMotionName; }
@@ -164,6 +271,7 @@ export class MotionEngine {
     this.activeMotionName = "Idle";
     this.externalPose = null;
     this.smoothedExternalPose = {};
+    this.avatarRoot.position.y = this.rootBaseY;
   }
 
   private advanceMotion() {
@@ -204,11 +312,33 @@ export class MotionEngine {
         THREE.MathUtils.lerp(a[2],b[2],t),
       ];
     }
+    // Layer a small, continuous weight transfer onto every authored action.
+    // Dance and celebration receive a stronger full-body groove below.
+    const phase = this.elapsed * (this.activeMotionName === "dance" ? 2.1 : 1.65);
+    const energy = this.activeMotionName === "dance" ? 1.0 : this.activeMotionName === "celebrate" ? 0.78 : 0.22;
+    const sway = Math.sin(phase) * energy;
+    const bounce = (0.5 + 0.5 * Math.sin(phase * 2 - 0.8)) * energy;
+    const add = (name: string, value: Rotation) => {
+      const current = result[name] ?? [0, 0, 0];
+      result[name] = [current[0] + value[0], current[1] + value[1], current[2] + value[2]];
+    };
+    add("hips", [0, sway * 0.075, sway * 0.055]);
+    add("spine", [bounce * 0.018, sway * 0.025, -sway * 0.018]);
+    add("chest", [-bounce * 0.018, -sway * 0.018, sway * 0.012]);
+    add("leftUpperLeg", [bounce * 0.045, 0, sway * 0.025]);
+    add("rightUpperLeg", [bounce * 0.045, 0, -sway * 0.025]);
+    add("leftLowerLeg", [bounce * (0.10 + energy * 0.10), 0, 0]);
+    add("rightLowerLeg", [bounce * (0.10 + energy * 0.10), 0, 0]);
+    add("leftFoot", [-bounce * 0.045, 0, 0]);
+    add("rightFoot", [-bounce * 0.045, 0, 0]);
+    add("head", [-bounce * 0.012, -sway * 0.018, sway * 0.012]);
     return result;
   }
 
   private updateIdleDynamics(dt: number) {
     this.idleTime += dt;
+    this.attentionPitch = THREE.MathUtils.damp(this.attentionPitch, this.attentionPitchTarget, 2.8, dt);
+    this.attentionYaw = THREE.MathUtils.damp(this.attentionYaw, this.attentionYawTarget, 2.4, dt);
 
     this.shiftElapsed += dt;
     if (this.shiftElapsed >= this.nextShift) {
@@ -236,11 +366,11 @@ export class MotionEngine {
     const gesturePulse = Math.sin(this.gestureElapsed * 2.1) * this.microGesture * 0.045;
 
     const idle: Pose = {
-      chest: [breath, slowSway, Math.sin(this.idleTime * 0.37) * 0.008],
-      upperChest: [breath * 0.45, slowSway * 0.35, 0],
-      spine: [breath * 0.35, slowSway * 0.4, 0],
-      neck: [Math.sin(this.idleTime * 0.55) * 0.009, Math.sin(this.idleTime * 0.42) * 0.012, 0],
-      head: [Math.sin(this.idleTime * 0.62) * 0.012, Math.sin(this.idleTime * 0.5) * 0.018, Math.sin(this.idleTime * 0.31) * 0.006],
+      chest: [breath, slowSway * 0.7 + this.attentionYaw * 0.10, Math.sin(this.idleTime * 0.37) * 0.008],
+      upperChest: [breath * 0.45, slowSway * 0.25 + this.attentionYaw * 0.07, 0],
+      spine: [breath * 0.35, slowSway * 0.2 + this.attentionYaw * 0.035, 0],
+      neck: [Math.sin(this.idleTime * 0.55) * 0.009 + this.attentionPitch * 0.28, Math.sin(this.idleTime * 0.42) * 0.012 + this.attentionYaw * 0.30, 0],
+      head: [Math.sin(this.idleTime * 0.62) * 0.012 + this.attentionPitch * 0.58, Math.sin(this.idleTime * 0.5) * 0.018 + this.attentionYaw * 0.62, Math.sin(this.idleTime * 0.31) * 0.006],
       hips: [0, slowSway * 0.35, weight],
       leftShoulder: [0, 0, armDrift * 0.25],
       rightShoulder: [0, 0, -armDrift * 0.25],
@@ -263,12 +393,18 @@ export class MotionEngine {
   update(delta: number) {
     const dt = Math.min(Math.max(delta, 0), 0.05);
     const idlePose = this.updateIdleDynamics(dt);
+    if (this.activeMotionName === "jump" && this.activeMotion) {
+      const progress = THREE.MathUtils.clamp(this.elapsed / this.activeMotion.duration, 0, 1);
+      this.avatarRoot.position.y = this.rootBaseY + Math.sin(Math.PI * progress) * 0.28;
+    } else {
+      this.avatarRoot.position.y = THREE.MathUtils.damp(this.avatarRoot.position.y, this.rootBaseY, 9, dt);
+    }
 
     if (this.externalPose === null && this.activeMotion) {
       this.elapsed += dt;
       const duration = this.activeMotion.duration;
       if (this.elapsed >= duration) {
-        if (this.activeMotion.loop) this.elapsed %= duration;
+        if (this.activeMotion.loop && this.sequence.length <= 1) this.elapsed %= duration;
         else this.advanceMotion();
       }
     }
@@ -288,6 +424,8 @@ export class MotionEngine {
       ...Object.keys(idlePose),
       ...Object.keys(actionPose),
       ...Object.keys(this.smoothedExternalPose),
+      ...Object.keys(this.behaviourPose),
+      ...Object.keys(this.smoothedBehaviourPose),
     ]);
 
     for (const name of allBones) {
@@ -297,10 +435,19 @@ export class MotionEngine {
 
       const rest = relaxedPose[name] ?? [0, 0, 0];
       const idle = idlePose[name] ?? [0, 0, 0];
+      const desiredBehaviour = this.behaviourPose[name] ?? [0, 0, 0];
+      const previousBehaviour = this.smoothedBehaviourPose[name] ?? [0, 0, 0];
+      const behaviourAlpha = 1 - Math.exp(-dt * 5.5);
+      const smoothedBehaviour: Rotation = [
+        THREE.MathUtils.lerp(previousBehaviour[0], desiredBehaviour[0], behaviourAlpha),
+        THREE.MathUtils.lerp(previousBehaviour[1], desiredBehaviour[1], behaviourAlpha),
+        THREE.MathUtils.lerp(previousBehaviour[2], desiredBehaviour[2], behaviourAlpha),
+      ];
+      this.smoothedBehaviourPose[name] = smoothedBehaviour;
       let offset: Rotation = [
-        rest[0] + idle[0],
-        rest[1] + idle[1],
-        rest[2] + idle[2],
+        rest[0] + idle[0] + smoothedBehaviour[0],
+        rest[1] + idle[1] + smoothedBehaviour[1],
+        rest[2] + idle[2] + smoothedBehaviour[2],
       ];
 
       if (this.externalPose !== null && actionPose[name]) {
@@ -326,9 +473,42 @@ export class MotionEngine {
         ];
       }
 
-      bone.rotation.x = THREE.MathUtils.damp(bone.rotation.x, base.x + offset[0], 10, dt);
-      bone.rotation.y = THREE.MathUtils.damp(bone.rotation.y, base.y + offset[1], 10, dt);
-      bone.rotation.z = THREE.MathUtils.damp(bone.rotation.z, base.z + offset[2], 10, dt);
+      const safeOffset = constrainJointOffset(name, offset);
+      const response = getJointResponse(name);
+      if (name === "leftLowerArm" || name === "rightLowerArm") {
+        // Interpolate the composed forearm orientation as one rotation so roll
+        // and elbow flexion do not travel through an unintended Euler wrist-like bend.
+        const targetEuler = base.clone();
+        targetEuler.set(
+          base.x + safeOffset[0],
+          base.y + safeOffset[1],
+          base.z + safeOffset[2],
+          base.order,
+        );
+        const targetQuaternion = new THREE.Quaternion().setFromEuler(targetEuler);
+        // The calibration measures the palm normal in the lower-arm's local
+        // frame. Apply that roll exactly once as a local-axis quaternion on the
+        // forearm, only while a palm-presenting gesture is active.
+        const side = name.startsWith("left") ? "left" : "right";
+        const palmFacingMotion = this.externalPose === null
+          && new Set(["wave", "point", "explain", "raiseLeft", "raiseRight"]).has(this.activeMotionName);
+        const measuredRoll = palmFacingMotion
+          ? this.rigDiagnostics.armAxes[side]?.palmForwardRollEulerX?.[0] ?? 0
+          : 0;
+        if (measuredRoll !== 0) {
+          const roll = new THREE.Quaternion().setFromAxisAngle(
+            new THREE.Vector3(1, 0, 0),
+            measuredRoll * this.actionWeight,
+          );
+          targetQuaternion.multiply(roll);
+        }
+        const alpha = 1 - Math.exp(-response * dt);
+        bone.quaternion.slerp(targetQuaternion, alpha);
+      } else {
+        bone.rotation.x = THREE.MathUtils.damp(bone.rotation.x, base.x + safeOffset[0], response, dt);
+        bone.rotation.y = THREE.MathUtils.damp(bone.rotation.y, base.y + safeOffset[1], response, dt);
+        bone.rotation.z = THREE.MathUtils.damp(bone.rotation.z, base.z + safeOffset[2], response, dt);
+      }
     }
 
     if (this.externalPose === null && !this.activeMotion && Object.keys(this.smoothedExternalPose).length) {
