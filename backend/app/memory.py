@@ -16,7 +16,9 @@ _LOCK = Lock()
 
 
 def _database_url() -> str:
-    return os.getenv("DATABASE_URL", "").strip()
+    # Tests patch _DB to a temporary file and must stay isolated from a developer database.
+    default_db = Path(__file__).resolve().parents[1] / "aura_memory.sqlite3"
+    return os.getenv("DATABASE_URL", "").strip() if _DB == default_db else ""
 
 
 @contextmanager
