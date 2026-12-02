@@ -63,30 +63,57 @@ class AgentRuntime:
     ACTION_ORDER = ("wave", "nod", "shakeHead", "explain", "point", "celebrate", "jump", "dance")
 
     def extract_sequence(self, text: str, history: list[dict[str, str]] | None = None) -> list[str]:
-        value = (text or "").strip().lower()
-        sequence_request = bool(re.search(
-            r"\b(do all|all of those|all those|do those|one by one|each of those|show me all)\b",
-            value,
+        """Parse ordered gestures and repetitions without an LLM call."""
+        aliases = [
+            ("shakeHead", r"\bshake\s*(?:your\s+|my\s+)?head\b|\bshakehead\b"),
+            ("wave", r"\bwave(?:\s+at\s+me)?\b|\bwaving\b"),
+            ("nod", r"\bnod(?:ding)?\b"),
+            ("explain", r"\bexplain(?:ing)?\b"),
+            ("point", r"\bpoint(?:ing)?\b"),
+            ("celebrate", r"\bcelebrat(?:e|ing)\b"),
+            ("jump", r"\bjump(?:ing)?\b|\bhop\b"),
+            ("dance", r"\bdanc(?:e|ing)\b|\bgroove\b"),
+        ]
+
+        def parse_actions(source: str) -> list[str]:
+            found = []
+            for action, pattern in aliases:
+                match = re.search(pattern, source, re.IGNORECASE)
+                if match:
+                    found.append((match.start(), action))
+            return [action for _, action in sorted(found)]
+
+        value = (text or "").strip()
+        actions = parse_actions(value)
+        repetition_match = re.search(r"\b(\d{1,2})\s*(?:times|repetitions|rounds)\b", value, re.IGNORECASE)
+        repeat = min(5, max(1, int(repetition_match.group(1)))) if repetition_match else 1
+        sequence_words = bool(re.search(
+            r"\b(sequence|in order|one by one|each|repeat|times|do all|all of those|do those)\b",
+            value, re.IGNORECASE,
         ))
-        if not sequence_request:
+
+        if len(actions) < 2 or not sequence_words:
+            previous_user = next(
+                (item.get("content", "") for item in reversed(history or [])
+                 if item.get("role") == "user" and parse_actions(item.get("content", ""))),
+                "",
+            )
+            follow_up = bool(re.fullmatch(
+                r"\s*(?:do(?: it| that| them)?\s*)?(?:for\s*)?\d*\s*(?:times|more times)?\s*"
+                r"(?:again|repeat|do it|do that|do for \d+ times)?\s*[.!]?\s*",
+                value, re.IGNORECASE,
+            )) or bool(re.search(r"\b(?:do it|do for|repeat that|again)\b", value, re.IGNORECASE))
+            if follow_up and previous_user:
+                actions = parse_actions(previous_user)
+                previous_repeat = re.search(r"\b(\d{1,2})\s*(?:times|repetitions|rounds)\b", previous_user, re.IGNORECASE)
+                if not repetition_match and previous_repeat:
+                    repeat = min(5, max(1, int(previous_repeat.group(1))))
+            elif len(actions) < 2:
+                return []
+
+        if len(actions) < 2:
             return []
-        previous_assistant = " ".join(
-            item.get("content", "")
-            for item in (history or [])[-20:]
-            if item.get("role") == "assistant"
-        ).lower()
-        aliases = {
-            "wave": r"\b(wave|waving)\b",
-            "nod": r"\b(nod|nodding)\b",
-            "shakeHead": r"\bshake (?:my |your )?head\b",
-            "explain": r"\b(explain|explaining|gesture)\b",
-            "point": r"\b(point|pointing)\b",
-            "celebrate": r"\b(celebrate|celebrating)\b",
-            "jump": r"\b(jump|jumping)\b",
-            "dance": r"\b(dance|dancing)\b",
-        }
-        mentioned = {name for name, pattern in aliases.items() if re.search(pattern, previous_assistant)}
-        return [name for name in self.ACTION_ORDER if name in mentioned]
+        return (actions * repeat)[:40]
 
     def route(self, text: str, history: list[dict[str, str]] | None = None) -> AgentRoute:
         value = (text or "").strip()
