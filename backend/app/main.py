@@ -291,6 +291,17 @@ async def chat(payload: ChatRequest):
                 agent_mode="execute",
             )
 
+    # Do not fabricate current events when a live news/search provider is not connected.
+    if re.search(r"\b(?:news|latest headlines|latest updates|today'?s updates|what happened today)\b", latest_user, re.IGNORECASE):
+        return ChatResponse(
+            reply="I can't fetch live news yet because AURA's web-search tool is not connected. I won't invent headlines or claim there are no updates.",
+            plan=SpeechPlan(emotion="neutral", expression="neutral", delivery="serious"),
+            model=settings.ollama_model,
+            language=response_language,
+            agent_intent="news_unavailable",
+            agent_mode="respond",
+        )
+
     # Execute ordered avatar actions as a single finite sequence.
     if agent_route.intent == "avatar_action_sequence" and agent_route.tool_calls:
         actions = agent_route.tool_calls[0]["arguments"]["actions"]
