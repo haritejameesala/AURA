@@ -38,6 +38,9 @@ class ChatResponse(BaseModel):
     plan: SpeechPlan
     model: str
     language: str = "English"
+    agent_intent: str = "conversation"
+    agent_mode: str = "respond"
+    requires_confirmation: bool = False
 
 
 class SpeechRequest(BaseModel):
