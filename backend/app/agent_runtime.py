@@ -56,8 +56,24 @@ class AgentRuntime:
                 )}}],
                 explanation="A supported avatar action was recognized deterministically.",
             )
+        remember_match = re.search(r"^(?:please\\s+)?remember that\\s+(.+)$", value, re.IGNORECASE)
+        forget_match = re.search(r"^(?:please\\s+)?forget\\s+(.+)$", value, re.IGNORECASE)
+        if remember_match:
+            return AgentRoute(
+                intent="memory",
+                mode="execute",
+                tool_calls=[{"name": "memory.remember", "arguments": {"content": remember_match.group(1).strip()}}],
+                explanation="The user explicitly requested that this fact be saved.",
+            )
+        if forget_match:
+            return AgentRoute(
+                intent="memory",
+                mode="execute",
+                tool_calls=[{"name": "memory.forget", "arguments": {"query": forget_match.group(1).strip()}}],
+                explanation="The user explicitly requested deletion of a saved memory.",
+            )
         if asks_user_name(value) or re.search(
-            r"\b(what do you remember|list my memories|show my memories|remember that)\b",
+            r"\\b(what do you remember|list my memories|show my memories)\\b",
             value, re.IGNORECASE
         ):
             return AgentRoute(
