@@ -64,6 +64,11 @@ def extract_memory_candidates(text: str) -> list[tuple[str, str, float]]:
         (r"\bI live in\s+(.{3,100})", "profile", 0.8),
         (r"\bI am from\s+(.{3,100})", "profile", 0.8),
         (r"\bనేను\s+(.{3,120})\s+(?:ఇష్టపడతాను|చదువుతున్నాను)", "preference", 0.75),
+        (r"నాకు\s+(.{2,120})\s+ఇష్టం", "preference", 0.78),
+        (r"నా లక్ష్యం\s+(.{3,150})", "goal", 0.9),
+        (r"मुझे\s+(.{2,120})\s+पसंद है", "preference", 0.78),
+        (r"मेरा लक्ष्य\s+(.{3,150})", "goal", 0.9),
+        (r"मैं\s+(.{3,150})\s+पर काम कर रहा हूं", "project", 0.82),
     ]
     for pattern, category, importance in patterns:
         match = re.search(pattern, value, re.IGNORECASE)
