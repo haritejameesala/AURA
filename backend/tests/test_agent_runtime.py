@@ -37,6 +37,14 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertEqual(route.intent, "multi_step_task")
         self.assertEqual(route.mode, "plan")
 
+    def test_question_about_message_passing_is_conversation(self):
+        route = self.runtime.route("Explain message passing in transformers")
+        self.assertEqual(route.intent, "conversation")
+
+    def test_how_to_install_is_not_an_execution_request(self):
+        route = self.runtime.route("How do I install Python?")
+        self.assertFalse(route.requires_confirmation)
+
     def test_normal_conversation_does_not_call_tools(self):
         route = self.runtime.route("What is a transformer model?")
         self.assertEqual(route.intent, "conversation")
