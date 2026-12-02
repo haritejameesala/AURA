@@ -199,7 +199,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .welcome { top: 34px; left: 42px; }
 .welcome h1 { font-size: clamp(38px, 4.4vw, 60px); letter-spacing: .2em; }
 .welcome p:last-child { font-size: 13px; }
-.aura-chat { right: 24px; bottom: 22px; width: min(430px, calc(100% - 48px)); height: min(590px, calc(100% - 44px)); min-height: 350px; border-color: rgba(151,174,239,.28); background: linear-gradient(155deg, rgba(18,26,45,.96), rgba(9,14,27,.97)); box-shadow: 0 26px 90px rgba(0,0,0,.46), 0 0 0 1px rgba(255,255,255,.025) inset; }
+.aura-chat { right: 24px; bottom: 22px; width: min(390px, calc(100% - 48px)); height: min(540px, calc(100% - 44px)); min-height: 330px; border-color: rgba(151,174,239,.28); background: linear-gradient(155deg, rgba(18,26,45,.96), rgba(9,14,27,.97)); box-shadow: 0 26px 90px rgba(0,0,0,.46), 0 0 0 1px rgba(255,255,255,.025) inset; }
 .aura-chat-head { min-height: 74px; padding: 14px 17px; }
 .chat-orb { width: 40px; height: 40px; border-radius: 14px; }
 .aura-chat-title strong { font-size: 13px; }
