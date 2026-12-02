@@ -445,7 +445,16 @@ function VRMAvatar({
       if (headBone) {
         const mouthGroup = new THREE.Group();
         mouthGroup.name = "AURA_procedural_mouth";
-        mouthGroup.position.set(0, -0.045, 0.082);
+        const eyeMidpoint = new THREE.Vector3();
+        if (leftEye && rightEye) {
+          const leftWorld = leftEye.getWorldPosition(new THREE.Vector3());
+          const rightWorld = rightEye.getWorldPosition(new THREE.Vector3());
+          eyeMidpoint.copy(leftWorld).add(rightWorld).multiplyScalar(0.5);
+          headBone.worldToLocal(eyeMidpoint);
+          mouthGroup.position.set(eyeMidpoint.x, eyeMidpoint.y - 0.038, eyeMidpoint.z + 0.025);
+        } else {
+          mouthGroup.position.set(0, -0.045, 0.082);
+        }
         const mouthMaterial = new THREE.MeshStandardMaterial({
           color: "#542b35", roughness: 0.72, metalness: 0, side: THREE.DoubleSide,
           depthWrite: false,
