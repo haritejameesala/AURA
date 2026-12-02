@@ -23,6 +23,14 @@ class AvatarActionIntentTests(unittest.TestCase):
     def test_celebration_request(self):
         self.assertEqual(classify_avatar_action("let's celebrate"), "celebrate")
 
+    def test_shakehead_camel_case_request(self):
+        self.assertEqual(classify_avatar_action("shakeHead"), "shakeHead")
+
+    def test_point_short_command(self):
+        self.assertEqual(classify_avatar_action("point"), "point")
+
+    def test_nod_short_command(self):
+        self.assertEqual(classify_avatar_action("nod"), "nod")
     def test_unrelated_text_has_no_action(self):
         self.assertIsNone(classify_avatar_action("what is a neural network?"))
 
