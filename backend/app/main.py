@@ -94,13 +94,47 @@ def resolve_language(requested: str, latest_user: str) -> str:
 
 
 def extract_json(raw: str) -> dict[str, Any]:
-    text = raw.strip()
-    if text.startswith("```"):
-        text = text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
-    start, end = text.find("{"), text.rfind("}")
-    if start < 0 or end <= start:
+    """Extract one JSON object from common local-model response wrappers."""
+    text = re.sub(r"<think>.*?</think>", "", str(raw or ""), flags=re.IGNORECASE | re.DOTALL).strip()
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.IGNORECASE).strip()
+    start = text.find("{")
+    if start < 0:
         raise ValueError("The model did not return a JSON object")
-    return json.loads(text[start:end + 1])
+
+    # Find the matching closing brace without being confused by braces in strings.
+    depth = 0
+    in_string = False
+    escaped = False
+    for index in range(start, len(text)):
+        character = text[index]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif character == "\\":
+                escaped = True
+            elif character == '"':
+                in_string = False
+            continue
+        if character == '"':
+            in_string = True
+        elif character == "{":
+            depth += 1
+        elif character == "}":
+            depth -= 1
+            if depth == 0:
+                parsed = json.loads(text[start:index + 1])
+                if not isinstance(parsed, dict):
+                    raise ValueError("The model JSON response must be an object")
+                return parsed
+    raise ValueError("The model returned incomplete JSON")
+
+
+def clean_model_reply(raw: str) -> str:
+    """Produce a readable fallback if a model ignores JSON mode."""
+    text = re.sub(r"<think>.*?</think>", "", str(raw or ""), flags=re.IGNORECASE | re.DOTALL)
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip(), flags=re.IGNORECASE)
+    text = re.sub(r"^\s*\{.*?\}\s*$", "", text, flags=re.DOTALL).strip()
+    return text[:6000]
 
 
 
@@ -172,7 +206,7 @@ Create 2-8 ordered steps. Use memory.search only if personal context materially 
 For steps needing unavailable external capabilities, set requires_approval=true.
 Never claim web research, file edits, code execution, messages or purchases occurred."""
     try:
-        planned = await provider.chat([{"role": "system", "content": planning_prompt}, {"role": "user", "content": task["goal"]}], temperature=0.2, top_p=0.85, num_ctx=8192, num_predict=700)
+        planned = await provider.chat([{"role": "system", "content": planning_prompt}, {"role": "user", "content": task["goal"]}], format="json", temperature=0.2, top_p=0.85, num_ctx=8192, num_predict=700)
         try:
             parsed = extract_json(planned.content)
         except (ValueError, json.JSONDecodeError) as parse_error:
@@ -218,7 +252,7 @@ Never claim web research, file edits, code execution, messages or purchases occu
         blocked = any(step["status"] == "waiting_approval" for step in steps)
         failed = any(step["status"] == "failed" for step in steps)
         final_status = "waiting_approval" if blocked else ("failed" if failed else "completed")
-        summary = await provider.chat([{"role": "system", "content": "Summarize truthfully. Separate completed steps from blocked steps. Return JSON with a reply string. Never claim unperformed actions."}, {"role": "user", "content": json.dumps({"goal": task["goal"], "steps": steps, "observations": observations, "criteria": parsed.get("completion_criteria", [])}, ensure_ascii=False)}], temperature=0.2, top_p=0.85, num_ctx=8192, num_predict=300)
+        summary = await provider.chat([{"role": "system", "content": "Summarize truthfully. Separate completed steps from blocked steps. Return JSON with a reply string. Never claim unperformed actions."}, {"role": "user", "content": json.dumps({"goal": task["goal"], "steps": steps, "observations": observations, "criteria": parsed.get("completion_criteria", [])}, ensure_ascii=False)}], format="json", temperature=0.2, top_p=0.85, num_ctx=8192, num_predict=300)
         try:
             result = str(extract_json(summary.content).get("reply", "")).strip()
         except (ValueError, json.JSONDecodeError):
@@ -390,17 +424,43 @@ async def chat(payload: ChatRequest):
         )
 
     try:
+        chat_messages = [{"role": "system", "content": system}, *conversation]
         model_reply = await provider.chat(
-            [{"role": "system", "content": system}, *conversation],
-            temperature=0.65,
+            chat_messages,
+            format="json",
+            temperature=0.55,
             top_p=0.9,
             num_ctx=8192,
             num_predict=384,
         )
-        parsed = extract_json(model_reply.content)
+        try:
+            parsed = extract_json(model_reply.content)
+        except (ValueError, json.JSONDecodeError) as parse_error:
+            log.warning("Chat model returned malformed JSON; retrying once in strict JSON mode: %s", str(parse_error)[:180])
+            retry_messages = [
+                {"role": "system", "content": system + "\\nReturn exactly one valid JSON object matching the required reply and plan schema. Do not include markdown, commentary, or reasoning."},
+                *conversation,
+            ]
+            model_reply = await provider.chat(
+                retry_messages,
+                format="json",
+                temperature=0.1,
+                top_p=0.8,
+                num_ctx=8192,
+                num_predict=384,
+            )
+            try:
+                parsed = extract_json(model_reply.content)
+            except (ValueError, json.JSONDecodeError) as retry_error:
+                log.error("Chat model remained non-JSON after retry; using readable text fallback: %s", str(retry_error)[:180])
+                fallback_text = clean_model_reply(model_reply.content) or clean_model_reply(
+                    next((item["content"] for item in reversed(conversation) if item["role"] == "user"), "")
+                )
+                parsed = {"reply": fallback_text or "I couldn't form a response just now. Please try asking me again.", "plan": {}}
+
         reply = str(parsed.get("reply", "")).strip()
         if not reply:
-            raise ValueError("Model returned an empty reply")
+            reply = clean_model_reply(model_reply.content) or "I couldn't form a response just now. Please try asking me again."
         try:
             plan = SpeechPlan.model_validate(parsed.get("plan", {}))
         except Exception:
