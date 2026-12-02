@@ -11,7 +11,7 @@ class ChatMessage(BaseModel):
 
 class MemoryCreateRequest(BaseModel):
     session_id: str = Field(default="aura-browser-session", min_length=1, max_length=120)
-    content: str = Field(min_length=1, max_length=500)
+    content: str = Field(min_length=1, max_length=1200)
 
 
 class ChatRequest(BaseModel):
