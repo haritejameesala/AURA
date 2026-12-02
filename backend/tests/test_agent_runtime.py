@@ -7,6 +7,22 @@ class AgentRuntimeTests(unittest.TestCase):
     def setUp(self):
         self.runtime = AgentRuntime()
 
+    def test_multi_action_request_uses_previous_assistant_capabilities(self):
+        history = [
+            {"role": "assistant", "content": "I can wave, nod, shake my head, explain, point, celebrate, dance, and jump."}
+        ]
+        route = self.runtime.route("do all those things one by one", history)
+        self.assertEqual(route.intent, "avatar_action_sequence")
+        self.assertEqual(
+            route.tool_calls[0]["arguments"]["actions"],
+            ["wave", "nod", "shakeHead", "explain", "point", "celebrate", "jump", "dance"],
+        )
+
+    def test_single_dance_command_is_not_a_sequence(self):
+        route = self.runtime.route("dance")
+        self.assertEqual(route.intent, "avatar_action")
+        self.assertEqual(route.tool_calls[0]["arguments"]["action"], "dance")
+
     def test_avatar_action_routes_to_avatar_tool(self):
         route = self.runtime.route("dance")
         self.assertEqual(route.intent, "avatar_action")
