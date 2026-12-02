@@ -393,7 +393,8 @@ export default function CompanionChat({
   const send = async (raw: string) => {
     const text = raw.trim();
     if (!text || busy) return;
-    const taskMatch = text.match(/^(?:aura[, ]+)?(?:work on|take care of|execute task|start working on)\s+(.+)$/i);
+    const containsAvatarCommand = /\b(?:wave|nod|shake\s*head|shakehead|point|explain|celebrate|jump|dance)\b/i.test(text);
+    const taskMatch = containsAvatarCommand ? null : text.match(/^(?:aura[, ]+)?(?:work on|take care of|execute task|start working on)\s+(.+)$/i);
     if (taskMatch) {
       const goal = taskMatch[1].trim();
       setMessages(current => [...current, { role: "user", content: text }]);
