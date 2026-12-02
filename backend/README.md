@@ -5,7 +5,7 @@ FastAPI bridge between the AURA browser client and a local Ollama model.
 ## Requirements
 - Python 3.10+
 - Ollama installed and running
-- `qwen2.5:1.5b` pulled locally (lightweight default)
+- `qwen2.5:3b` and `nomic-embed-text` pulled locally
 
 ## Windows PowerShell setup
 ```powershell
@@ -14,7 +14,9 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r backend\requirements.txt
 if (!(Test-Path backend\.env)) { Copy-Item backend\.env.example backend\.env }
-ollama pull qwen2.5:1.5b
+docker compose up -d aura-db
+ollama pull qwen2.5:3b
+ollama pull nomic-embed-text
 ```
 
 Ollama normally runs as a background service on Windows. If it is not running, start it separately with `ollama serve`.
@@ -84,32 +86,20 @@ AURA_STT_COMPUTE=int8
 
 The microphone button records locally in the browser and posts the recording to /api/transcribe. Audio is transcribed on this machine; no cloud speech API is used. The browser speech recognition remains a fallback if local STT is not installed.
 
-## Persistent companion memory
+## Long-term agent memory (PostgreSQL + pgvector)
 
-AURA stores only explicit remember requests in backend/aura_memory.sqlite3. Memories are scoped to the browser session ID and added to the local model's system context when relevant. Say remember that ... to save a fact and forget everything to clear this session's saved memories. The API also exposes GET/POST/DELETE /api/memory for memory management. This SQLite file is local application data; back it up separately if you want to preserve it across reinstalls.
+AURA uses PostgreSQL 16 with pgvector for durable, profile-scoped memory. Docker Compose stores data in the named \`aura_postgres_data\` volume. Start it with \`docker compose up -d aura-db\`; the default local connection is configured in \`backend/.env.example\` on port 5433. Do not remove the Docker volume if you want to retain memories.
 
+The memory layer stores typed facts (identity, preference, profile, project and goal), importance scores, timestamps and 768-dimensional Ollama embeddings. The local \`nomic-embed-text\` model creates embeddings. Retrieval ranks relevant memories by cosine distance through pgvector/HNSW rather than injecting the entire memory history into every prompt. If PostgreSQL is not configured, the module retains a SQLite fallback for isolated development/tests; that fallback does not provide indexed vector search.
 
-## Emotional delivery and vocal reactions
+AURA automatically extracts high-confidence explicit statements such as a name, likes/dislikes, study area, projects and goals. It does not infer sensitive personal facts. Use \`remember that ...\`, \`what do you remember?\`, \`forget ...\` and \`forget everything\` for explicit memory management. Updated identity facts replace older identity entries. Memories remain local to this installation and are not cloud-synced or encrypted by this feature. Back up the Docker volume to preserve them.
 
-The chat model returns a constrained speech plan with emotion, facial expression, gesture, delivery style, pause timing and at most one contextual vocal reaction. The browser schedules short laugh/chuckle/gasp/sigh reactions before, during or after the main response. These reactions currently use the browser's installed speech voice, while English dialogue uses Kokoro. This is a first-stage expressive delivery system, not a dedicated non-verbal laughter or breath-synthesis model.
+## PostgreSQL operations
 
-The behaviour orchestrator also layers low-amplitude breathing, idle sway, transition settling, listening nods and emotion-dependent posture offsets on top of the existing motion engine. All offsets remain intentionally subtle and do not directly write to VRM bones.
+\`\`\`powershell
+docker compose up -d aura-db
+docker compose ps
+docker compose logs aura-db
+\`\`\`
 
-## Companion memory
-
-AURA stores explicit user-approved memories in the local SQLite database at `backend/aura_memory.sqlite3`. The browser creates a stable profile/session identifier in localStorage, so saved memories remain associated with that browser profile across reloads and backend restarts. Different browser profiles remain isolated.
-
-Supported chat commands:
-- `remember that I prefer concise answers` — save a user-approved detail.
-- `what do you remember?` — list the saved details for this profile.
-- `forget concise answers` — delete a matching saved detail.
-- `forget everything` — clear saved memories for this profile.
-
-The memory API validates input, limits content to 500 characters, and bounds list responses. Memories are injected into the local model's system context as user-approved facts and should be used only when relevant. They are not automatically inferred from every conversation. The database is local to this installation; it is not cloud-synced or encrypted by this feature. Clearing browser localStorage changes the profile identifier and can make its previous memories inaccessible from that browser, but does not erase the SQLite rows. To fully remove stored data, clear it through AURA's chat command or delete the local database while the backend is stopped.
-
-Run backend tests from the repository root:
-```powershell
-.\.venv\Scripts\Activate.ps1
-$env:PYTHONPATH = "backend"
-python -m unittest discover -s backend\tests -v
-```
+If you change \`backend/.env\`, restart FastAPI. The API health response reports memory database status separately from Ollama.
