@@ -62,9 +62,10 @@ def _pg_connect():
         raise RuntimeError("Install backend requirements to enable PostgreSQL/pgvector.") from exc
     connection = psycopg.connect(url, connect_timeout=5)
     try:
-        register_vector(connection)
         with connection:
             connection.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        register_vector(connection)
+        with connection:
             connection.execute(
                 """CREATE TABLE IF NOT EXISTS memories (
                     id BIGSERIAL PRIMARY KEY,
