@@ -6,7 +6,7 @@ def classify_avatar_action(text: str) -> str | None:
     value = text.lower().strip()
     patterns = [
         ("stop", r"(?:stop dancing|stop moving|stop animation|stop the animation|ఆపు|ఆపేయ్|रुको)"),
-        ("dance", r"(?<![a-z])(dance|dancing|groove|boogie)(?![a-z])|నాట్యం చేయి|డాన్స్ చేయి|డాన్స్ చెయ్యి|డాన్స్ చెయ్|నాట్యం చేయి|నాట్యం చెయ్యి|नाचो"),
+        ("dance", r"(?<![a-z])(dance|dancing|groove|boogie)(?![a-z])|నాట్యం చేయి|డాన్స్ చేయి|డాన్స్ చెయ్యి|డాన్స్ చెయ్|డాన్స్ చెయ్యు|నాట్యం చేయి|నాట్యం చెయ్యి|नाचो"),
         ("jump", r"(?<![a-z])(jump|jumping|hop)(?![a-z])|దూకు|कूदो"),
         ("wave", r"(?<![a-z])(wave|say hi|greet me)(?![a-z])|చేయి ఊపు|हाथ हिलाओ"),
         ("celebrate", r"(?<![a-z])(celebrate|congratulate|yay)(?![a-z])|సెలబ్రేట్ చేయి"),
@@ -32,7 +32,7 @@ def extract_user_name(messages: list[dict]) -> str | None:
             match = re.search(pattern, item.get("content", ""), re.IGNORECASE)
             if match:
                 name = match.group(1).strip()
-                if name.lower() not in {"aura", "here", "fine", "good", "not", "happy", "sad", "tired", "okay", "ok", "ready", "busy", "hungry", "sorry", "excited", "confused", "student", "developer", "a", "an", "the"}:
+                if name.lower() not in {"aura", "here", "fine", "good", "not", "happy", "sad", "tired", "okay", "ok", "ready", "busy", "hungry", "sorry", "excited", "confused", "student", "developer", "building", "working", "studying", "learning", "trying", "going", "feeling", "doing", "looking", "making", "using", "planning", "from", "a", "an", "the"}:
                     return name[:40]
     return None
 
