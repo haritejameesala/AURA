@@ -453,10 +453,8 @@ async def chat(payload: ChatRequest):
                 parsed = extract_json(model_reply.content)
             except (ValueError, json.JSONDecodeError) as retry_error:
                 log.error("Chat model remained non-JSON after retry; using readable text fallback: %s", str(retry_error)[:180])
-                fallback_text = clean_model_reply(model_reply.content) or clean_model_reply(
-                    next((item["content"] for item in reversed(conversation) if item["role"] == "user"), "")
-                )
-                parsed = {"reply": fallback_text or "I couldn't form a response just now. Please try asking me again.", "plan": {}}
+                fallback_text = clean_model_reply(model_reply.content)
+                parsed = {"reply": fallback_text or "I had trouble formatting that response. Please try once more.", "plan": {}}
 
         reply = str(parsed.get("reply", "")).strip()
         if not reply:
