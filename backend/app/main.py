@@ -13,7 +13,7 @@ from .config import settings
 from .prompts import SYSTEM_PROMPT
 from .schemas import ChatRequest, ChatResponse, SpeechPlan, SpeechRequest, MemoryCreateRequest
 from .memory import list_memories, add_memory, delete_memory, clear_memories, search_memories, database_status
-from .agent_intents import classify_avatar_action, extract_user_name, extract_memory_candidates, asks_user_name, asks_to_laugh, asks_serious_expression
+from .agent_intents import classify_avatar_action, extract_memory_candidates, asks_user_name, asks_to_laugh, asks_serious_expression
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("aura")
