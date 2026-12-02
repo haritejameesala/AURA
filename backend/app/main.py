@@ -155,13 +155,6 @@ async def chat(payload: ChatRequest):
             log.exception("Automatic memory extraction could not be persisted")
     query_embedding = await create_embedding(latest_user)
     memories = search_memories(payload.session_id, query_embedding, limit=8)
-    # Save explicit first-person identity statements as durable profile facts.
-    user_name = extract_user_name([{"role": item.role, "content": item.content} for item in recent])
-    if user_name:
-        try:
-            add_memory(payload.session_id, f"User's name is {user_name}")
-        except Exception:
-            log.exception("Could not persist explicitly stated user name")
     if asks_user_name(latest_user):
         name_memory = next((item["content"] for item in list_memories(payload.session_id, 100)
                             if item["content"].lower().startswith("user's name is ")), None)
@@ -176,7 +169,7 @@ async def chat(payload: ChatRequest):
             return ChatResponse(reply=reply, plan=SpeechPlan(emotion="happy", expression="happy"), model=settings.ollama_model, language=response_language)
 
     response_language = resolve_language(payload.language, latest_user)
-    memory_context = "\nUser-approved memories (use only when relevant):\n" + "\n".join("- " + item["content"] for item in memories) if memories else ""
+    memory_context = "\nRelevant semantically retrieved memories (use only when relevant):\n" + "\n".join("- [" + item.get("category", "fact") + "] " + item["content"] for item in memories) if memories else ""
     language_instruction = (
         f"Respond in {response_language}." if response_language != "Auto"
         else f"Language mode is Auto. Reply in the language of the user's latest message; the default is {settings.language}."
