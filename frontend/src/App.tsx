@@ -461,12 +461,12 @@ function VRMAvatar({
           depthWrite: false,
         });
         const lipMaterial = new THREE.MeshStandardMaterial({
-          color: "#a85d68", roughness: 0.5, metalness: 0,
+          color: "#9f4d5c", roughness: 0.46, metalness: 0,
           side: THREE.DoubleSide, depthWrite: false,
         });
         const opening = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), mouthMaterial);
         opening.name = "AURA_mouth_opening";
-        opening.scale.set(0.020, 0.0025, 0.003);
+        opening.scale.set(0.020, 0.0038, 0.0035);
         opening.position.z = 0.001;
         mouthGroup.add(opening);
         const upperCurve = new THREE.CatmullRomCurve3([
@@ -481,8 +481,8 @@ function VRMAvatar({
           new THREE.Vector3(0, -0.006, 0.004),
           new THREE.Vector3(0.018, -0.001, 0.003),
         ]);
-        mouthGroup.add(new THREE.Mesh(new THREE.TubeGeometry(upperCurve, 20, 0.0018, 6, false), lipMaterial));
-        mouthGroup.add(new THREE.Mesh(new THREE.TubeGeometry(lowerCurve, 16, 0.0022, 6, false), lipMaterial));
+        mouthGroup.add(new THREE.Mesh(new THREE.TubeGeometry(upperCurve, 20, 0.0025, 8, false), lipMaterial));
+        mouthGroup.add(new THREE.Mesh(new THREE.TubeGeometry(lowerCurve, 16, 0.0028, 8, false), lipMaterial));
         headBone.add(mouthGroup);
         mouthGroupRef.current = mouthGroup;
         mouthOpeningRef.current = opening;
@@ -506,7 +506,7 @@ function VRMAvatar({
           const isNamedSkin = /(skin|face|body|head)/.test(label);
           const isFaceSurface = nearFace && !/(hair|eye|brow|lash|mouth|tooth)/.test(label);
           if (material?.color && (isNamedSkin || isFaceSurface) && !/(hair|eye|brow|lash|mouth|tooth)/.test(label)) {
-            material.color.lerp(new THREE.Color("#c99580"), 0.92);
+            material.color.lerp(new THREE.Color("#c58f76"), 0.96);
             if ("roughness" in material) material.roughness = 0.72;
             material.needsUpdate = true;
             adjustedMaterials.push(label.trim() || object.name || "unnamed face mesh");
