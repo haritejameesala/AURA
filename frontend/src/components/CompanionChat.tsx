@@ -31,6 +31,7 @@ type Reply = {
     emotion: Emotion;
     expression: Expression;
     gesture: Gesture;
+    gesture_sequence?: Gesture[];
     delivery: "conversational" | "gentle" | "excited" | "playful" | "serious" | "empathetic";
     vocalizations: { kind: "laugh" | "chuckle" | "gasp" | "sigh" | "soft_laugh" | "none"; intensity: number; placement: "before" | "during" | "after" }[];
     pause_ms: number;
@@ -41,7 +42,7 @@ type Props = {
   onConversationState: (state: "idle" | "listening" | "thinking" | "speaking") => void;
   onEmotion: (emotion: Emotion) => void;
   onExpression: (expression: Expression) => void;
-  onGesture: (gesture: Gesture) => void;
+  onGesture: (gesture: Gesture, sequence?: Gesture[]) => void;
   onSpeechLevel: (level: number) => void;
   onViseme: (viseme: string) => void;
 };
@@ -506,7 +507,8 @@ export default function CompanionChat({
       if (data.language && data.language !== "Auto") setLanguage(data.language);
       onEmotion(data.plan?.emotion || "neutral");
       onExpression(data.plan?.expression || "neutral");
-      if (data.plan?.gesture && data.plan.gesture !== "none") onGesture(data.plan.gesture);
+      if (data.plan?.gesture_sequence?.length) onGesture("none", data.plan.gesture_sequence);
+      else if (data.plan?.gesture && data.plan.gesture !== "none") onGesture(data.plan.gesture);
       const delay = Math.min(1200, Math.max(0, data.plan?.pause_ms || 0));
       if (speechTimerRef.current !== null) window.clearTimeout(speechTimerRef.current);
       speechTimerRef.current = window.setTimeout(() => {
