@@ -206,7 +206,7 @@ Create 2-8 ordered steps. Use memory.search only if personal context materially 
 For steps needing unavailable external capabilities, set requires_approval=true.
 Never claim web research, file edits, code execution, messages or purchases occurred."""
     try:
-        planned = await provider.chat([{"role": "system", "content": planning_prompt}, {"role": "user", "content": task["goal"]}], format="json", temperature=0.2, top_p=0.85, num_ctx=8192, num_predict=700)
+        planned = await provider.chat([{"role": "system", "content": planning_prompt}, {"role": "user", "content": task["goal"]}], format="json", temperature=0.2, top_p=0.85, num_ctx=4096, num_predict=700)
         try:
             parsed = extract_json(planned.content)
         except (ValueError, json.JSONDecodeError) as parse_error:
@@ -252,7 +252,7 @@ Never claim web research, file edits, code execution, messages or purchases occu
         blocked = any(step["status"] == "waiting_approval" for step in steps)
         failed = any(step["status"] == "failed" for step in steps)
         final_status = "waiting_approval" if blocked else ("failed" if failed else "completed")
-        summary = await provider.chat([{"role": "system", "content": "Summarize truthfully. Separate completed steps from blocked steps. Return JSON with a reply string. Never claim unperformed actions."}, {"role": "user", "content": json.dumps({"goal": task["goal"], "steps": steps, "observations": observations, "criteria": parsed.get("completion_criteria", [])}, ensure_ascii=False)}], format="json", temperature=0.2, top_p=0.85, num_ctx=8192, num_predict=300)
+        summary = await provider.chat([{"role": "system", "content": "Summarize truthfully. Separate completed steps from blocked steps. Return JSON with a reply string. Never claim unperformed actions."}, {"role": "user", "content": json.dumps({"goal": task["goal"], "steps": steps, "observations": observations, "criteria": parsed.get("completion_criteria", [])}, ensure_ascii=False)}], format="json", temperature=0.2, top_p=0.85, num_ctx=4096, num_predict=300)
         try:
             result = str(extract_json(summary.content).get("reply", "")).strip()
         except (ValueError, json.JSONDecodeError):
@@ -430,7 +430,7 @@ async def chat(payload: ChatRequest):
             format="json",
             temperature=0.55,
             top_p=0.9,
-            num_ctx=8192,
+            num_ctx=4096,
             num_predict=384,
         )
         try:
@@ -446,7 +446,7 @@ async def chat(payload: ChatRequest):
                 format="json",
                 temperature=0.1,
                 top_p=0.8,
-                num_ctx=8192,
+                num_ctx=4096,
                 num_predict=384,
             )
             try:
