@@ -34,6 +34,11 @@ class AgentRuntimeTests(unittest.TestCase):
 
     def test_single_gesture_is_not_a_sequence(self):
         self.assertEqual(self.runtime.extract_sequence("wave at me"), [])
+    def test_comma_separated_repeated_sequence_routes_to_avatar(self):
+        route = self.runtime.route("shakeHead, point, nod, wave for 5 times in this sequence")
+        self.assertEqual(route.intent, "avatar_action_sequence")
+        self.assertEqual(route.tool_calls[0]["arguments"]["actions"],
+                         ["shakeHead", "point", "nod", "wave"] * 5)
     def test_single_dance_command_is_not_a_sequence(self):
         route = self.runtime.route("dance")
         self.assertEqual(route.intent, "avatar_action")
