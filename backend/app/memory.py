@@ -96,7 +96,8 @@ def _pg_connect():
                         )
                     _PG_SCHEMA_READY = True
         register_vector(connection)
-        yield connection
+        with connection:
+            yield connection
     finally:
         connection.close()
 
