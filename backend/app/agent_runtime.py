@@ -44,8 +44,44 @@ class AgentRuntime:
         r"\b(?:transfer money|submit (?:the )?application|share my .+|upload my .+)\b",
     )
 
-    def route(self, text: str) -> AgentRoute:
+    ACTION_ORDER = ("wave", "nod", "shakeHead", "explain", "point", "celebrate", "jump", "dance")
+
+    def extract_sequence(self, text: str, history: list[dict[str, str]] | None = None) -> list[str]:
+        value = (text or "").strip().lower()
+        sequence_request = bool(re.search(
+            r"\b(do all|all of those|all those|do those|one by one|each of those|show me all)\b",
+            value,
+        ))
+        if not sequence_request:
+            return []
+        previous_assistant = next(
+            (item.get("content", "") for item in reversed(history or [])
+             if item.get("role") == "assistant"),
+            "",
+        ).lower()
+        aliases = {
+            "wave": r"\b(wave|waving)\b",
+            "nod": r"\b(nod|nodding)\b",
+            "shakeHead": r"\bshake (?:my |your )?head\b",
+            "explain": r"\b(explain|explaining|gesture)\b",
+            "point": r"\b(point|pointing)\b",
+            "celebrate": r"\b(celebrate|celebrating)\b",
+            "jump": r"\b(jump|jumping)\b",
+            "dance": r"\b(dance|dancing)\b",
+        }
+        mentioned = {name for name, pattern in aliases.items() if re.search(pattern, previous_assistant)}
+        return [name for name in self.ACTION_ORDER if name in mentioned]
+
+    def route(self, text: str, history: list[dict[str, str]] | None = None) -> AgentRoute:
         value = (text or "").strip()
+        sequence = self.extract_sequence(value, history)
+        if sequence:
+            return AgentRoute(
+                intent="avatar_action_sequence",
+                mode="execute",
+                tool_calls=[{"name": "avatar.perform_sequence", "arguments": {"actions": sequence}}],
+                explanation="The user asked to perform the previously discussed avatar actions one by one.",
+            )
         action = classify_avatar_action(value)
         if action or asks_to_laugh(value) or asks_serious_expression(value):
             return AgentRoute(
