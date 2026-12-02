@@ -104,6 +104,11 @@ class AgentRuntime:
                      if item.get("role") == "assistant" and len(parse_actions(item.get("content", ""))) >= 2),
                     "",
                 )
+                # Assistant capability lists are canonicalized to the engine's
+                # advertised action order; explicit user sequences retain order.
+                if previous_user:
+                    available = parse_actions(previous_user)
+                    actions = [action for action in self.ACTION_ORDER if action in available]
             follow_up = bool(re.fullmatch(
                 r"\s*(?:do(?: it| that| them)?\s*)?(?:for\s*)?\d*\s*(?:times|more times)?\s*"
                 r"(?:again|repeat|do it|do that|do for \d+ times)?\s*[.!]?\s*",
