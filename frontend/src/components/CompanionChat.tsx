@@ -24,6 +24,9 @@ type Reply = {
   reply: string;
   model: string;
   language?: string;
+  agent_intent?: string;
+  agent_mode?: string;
+  requires_confirmation?: boolean;
   plan: {
     emotion: Emotion;
     expression: Expression;
@@ -496,6 +499,10 @@ export default function CompanionChat({
       const data = await response.json() as Reply;
       if (!mountedRef.current) return;
       setMessages(current => [...current, { role: "assistant", content: data.reply }]);
+      if (data.requires_confirmation) setStatus("Confirmation required · no external action taken");
+      else if (data.agent_mode === "plan") setStatus("Planning multi-step task · " + data.model);
+      else if (data.agent_intent === "avatar_action") setStatus("Avatar action · " + data.model);
+      else setStatus("Ready · " + data.model);
       if (data.language && data.language !== "Auto") setLanguage(data.language);
       onEmotion(data.plan?.emotion || "neutral");
       onExpression(data.plan?.expression || "neutral");
@@ -703,7 +710,7 @@ export default function CompanionChat({
         <input value={draft} onChange={e => setDraft(e.target.value)} placeholder={listening ? "Listening…" : "Message AURA…"} disabled={busy} />
         <button type="submit" className="chat-send" disabled={busy || !draft.trim()}>↑</button>
       </form>
-      <div className="chat-footnote">Local Qwen · {language === "auto" ? "Auto language" : language} · {language === "auto" || language === "English" ? "Kokoro neural voice" : "System voice when available"} · {memoryCount} saved memories</div>
+      <div className="chat-footnote">Local AI · {language === "auto" ? "Auto language" : language} · {language === "auto" || language === "English" ? "Kokoro neural voice" : "System voice when available"} · {memoryCount} saved memories</div>
     </aside>
   );
 }
