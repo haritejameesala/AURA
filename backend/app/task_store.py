@@ -42,7 +42,7 @@ def _db() -> Iterator[object]:
                 """)
                 conn.execute("""CREATE INDEX IF NOT EXISTS agent_tasks_session_idx
                                 ON agent_tasks(session_id, updated_at DESC)""")
-            yield conn
+                yield conn
         finally:
             conn.close()
         return
@@ -59,7 +59,7 @@ def _db() -> Iterator[object]:
                 )
             """)
             conn.execute("CREATE INDEX IF NOT EXISTS agent_tasks_session_idx ON agent_tasks(session_id, updated_at DESC)")
-        yield conn
+            yield conn
     finally:
         conn.close()
 
