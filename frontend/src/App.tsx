@@ -591,12 +591,13 @@ function Studio({
 }) {
   return <>
     <color attach="background" args={["#10131d"]} />
-    <ambientLight intensity={1.2} />
-    <directionalLight position={[4, 7, 5]} intensity={2} castShadow />
-    <pointLight position={[-4, 3, -3]} intensity={30} color="#718cff" />
+    <ambientLight intensity={0.95} color="#fff0e6" />
+    <directionalLight position={[3, 6, 4]} intensity={2.25} color="#ffe2d1" castShadow />
+    <pointLight position={[-3, 2.6, 2]} intensity={18} color="#b7a5ff" />
+    <pointLight position={[2, 2.2, -2]} intensity={12} color="#ffb9a0" />
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.1, 0]} receiveShadow>
       <planeGeometry args={[30, 30]} />
-      <meshStandardMaterial color="#252a38" roughness={0.8} />
+      <meshStandardMaterial color="#20283b" roughness={0.88} metalness={0.08} />
     </mesh>
     <VRMAvatar vrmRef={vrmRef} engineRef={engineRef} eyeTarget={eyeTarget} expressionTarget={expressionTarget} behaviourRef={behaviourRef} orchestratorRef={orchestratorRef} onReady={onReady} />
     <OrbitControls enablePan={false} minDistance={3.2} maxDistance={9} target={[0, 0.65, 0]} />
