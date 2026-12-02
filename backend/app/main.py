@@ -222,7 +222,7 @@ async def chat(payload: ChatRequest):
             reply = "That made me smile. Let's laugh together!"
         if asks_serious_expression(latest_user):
             plan.emotion = "neutral"
-            plan.expression = "relaxed"
+            plan.expression = "neutral"
             plan.delivery = "serious"
             plan.vocalizations = []
             reply = "Of course. I'll keep a composed, serious expression."
