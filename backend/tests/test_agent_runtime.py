@@ -18,6 +18,22 @@ class AgentRuntimeTests(unittest.TestCase):
             ["wave", "nod", "shakeHead", "explain", "point", "celebrate", "jump", "dance"],
         )
 
+    def test_explicit_sequence_preserves_order_and_repeats_five_times(self):
+        actions = self.runtime.extract_sequence(
+            "shakeHead, point, nod, wave for 5 times in this sequence"
+        )
+        self.assertEqual(actions, ["shakeHead", "point", "nod", "wave"] * 5)
+
+    def test_follow_up_repeat_uses_previous_user_sequence(self):
+        history = [
+            {"role": "user", "content": "shakeHead, point, nod, wave in this sequence"},
+            {"role": "assistant", "content": "I'll do shakeHead, point, nod, wave one by one."},
+        ]
+        self.assertEqual(self.runtime.extract_sequence("do for 5 times", history),
+                         ["shakeHead", "point", "nod", "wave"] * 5)
+
+    def test_single_gesture_is_not_a_sequence(self):
+        self.assertEqual(self.runtime.extract_sequence("wave at me"), [])
     def test_single_dance_command_is_not_a_sequence(self):
         route = self.runtime.route("dance")
         self.assertEqual(route.intent, "avatar_action")
