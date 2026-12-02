@@ -148,6 +148,8 @@ def add_memory(
     with _LOCK:
         if _database_url():
             with _pg_connect() as db:
+                if category_value == "identity":
+                    db.execute("DELETE FROM memories WHERE session_id=%s AND category=%s AND content<>%s", (session_id, category_value, value))
                 row = db.execute(
                     """INSERT INTO memories(session_id, content, category, importance, embedding)
                        VALUES (%s, %s, %s, %s, %s)
@@ -162,6 +164,8 @@ def add_memory(
                 return {"id": row[0], "content": row[1], "created_at": row[2].isoformat(),
                         "category": row[3], "importance": row[4]}
         with _connect() as db:
+            if category_value == "identity":
+                db.execute("DELETE FROM memories WHERE session_id=? AND category=? AND content<>?", (session_id, category_value, value))
             db.execute(
                 """INSERT INTO memories(session_id, content, created_at, category, importance, embedding)
                    VALUES(?,?,?,?,?,?)
