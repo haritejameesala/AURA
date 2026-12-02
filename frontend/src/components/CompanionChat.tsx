@@ -393,6 +393,43 @@ export default function CompanionChat({
   const send = async (raw: string) => {
     const text = raw.trim();
     if (!text || busy) return;
+    const taskMatch = text.match(/^(?:aura[, ]+)?(?:work on|take care of|execute task|start working on)\s+(.+)$/i);
+    if (taskMatch) {
+      const goal = taskMatch[1].trim();
+      setMessages(current => [...current, { role: "user", content: text }]);
+      setDraft("");
+      setBusy(true);
+      onConversationState("thinking");
+      setStatus("Creating persistent agent task");
+      try {
+        const created = await fetch(API + "/api/agent/tasks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session_id: memorySessionIdRef.current, goal }),
+        });
+        if (!created.ok) throw new Error("Could not save this agent task");
+        const createdData = await created.json() as { task: { id: string } };
+        setStatus("Planning and executing safe local steps");
+        const run = await fetch(API + "/api/agent/tasks/" + encodeURIComponent(createdData.task.id) + "/run?session_id=" + encodeURIComponent(memorySessionIdRef.current), { method: "POST" });
+        const runData = await run.json().catch(() => ({})) as { message?: string; detail?: string; task?: { status?: string } };
+        if (!run.ok) throw new Error(runData.detail || "Agent task could not run");
+        const status = runData.task?.status || "unknown";
+        const report = (runData.message || "Task saved.") + "\n\nTask status: " + status + " · Task ID: " + createdData.task.id;
+        setMessages(current => [...current, { role: "assistant", content: report }]);
+        setStatus("Agent task " + status);
+        if (status === "completed") onEmotion("happy");
+        void speak(runData.message || "I've saved your task.", "conversational");
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Agent task failed";
+        setError(message);
+        setMessages(current => [...current, { role: "assistant", content: "I saved your request where possible, but couldn't complete the agent run: " + message }]);
+        setStatus("Agent task needs attention");
+      } finally {
+        setBusy(false);
+        onConversationState("idle");
+      }
+      return;
+    }
     const rememberMatch = text.match(/^(?:please\s+)?remember(?: that)?\s+(.+)$/i);
     if (rememberMatch) {
       try {
