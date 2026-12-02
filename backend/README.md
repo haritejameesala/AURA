@@ -125,3 +125,12 @@ Endpoints:
 - `POST /api/agent/tasks/{task_id}/run?session_id=...` — plan and execute currently allowlisted local operations.
 
 The first execution loop supports safe local memory retrieval. Steps that require tools not yet connected (web research, file editing, code execution, external messaging, purchases, etc.) remain in `waiting_approval`; AURA must not claim they were completed. This is a persistent agent foundation, not yet unrestricted autonomous computer use. Add new capabilities through explicit, permission-scoped tools rather than allowing model-generated arbitrary commands.
+
+
+## Gesture sequence reliability and Ollama compatibility
+
+Avatar gesture lists are parsed deterministically before the dialogue model is called. A request such as `shakeHead, point, nod, wave for 5 times in this sequence` is converted to a 20-action ordered sequence (the repetition count is capped at five). Follow-ups such as `do for 5 times` reuse the preceding sequence in the conversation. The browser queues each authored motion clip sequentially; it does not ask the LLM to infer animation names.
+
+The embedding adapter first tries the current Ollama `POST /api/embed` route and falls back to the legacy `POST /api/embeddings` route on HTTP 404. Keep `OLLAMA_EMBEDDING_MODEL=nomic-embed-text` installed locally (`ollama pull nomic-embed-text`).
+
+Malformed task-planner JSON no longer crashes the task endpoint. AURA preserves the task and marks the plan for review instead of pretending the steps ran. Live news is not yet connected; AURA now explicitly says so rather than inventing a "no news today" answer.
