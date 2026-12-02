@@ -18,6 +18,11 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertEqual(route.intent, "memory")
         self.assertEqual(route.tool_calls[0]["name"], "memory.remember")
 
+    def test_explicit_memory_forget_routes_to_forget_tool(self):
+        route = self.runtime.route("forget my old preference")
+        self.assertEqual(route.tool_calls[0]["name"], "memory.forget")
+        self.assertEqual(route.tool_calls[0]["arguments"]["query"], "my old preference")
+
     def test_memory_search(self):
         route = self.runtime.route("what do you remember?")
         self.assertEqual(route.tool_calls[0]["name"], "memory.search")
