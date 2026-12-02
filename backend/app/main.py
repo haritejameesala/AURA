@@ -141,7 +141,9 @@ async def chat(payload: ChatRequest):
     recent = payload.messages[-24:]
     conversation = [{"role": item.role, "content": item.content} for item in recent]
     latest_user = next((item.content for item in reversed(recent) if item.role == "user"), "")
-    # Automatically retain explicit identity, preference, study, project and goal facts.
+    agent_route = agent_runtime.route(latest_user)
+
+    # Retain only explicit, high-confidence profile statements.
     candidates = extract_memory_candidates(latest_user)
     for content, category, importance in candidates:
         vector = await create_embedding(content)
@@ -149,7 +151,8 @@ async def chat(payload: ChatRequest):
             add_memory(payload.session_id, content, category, importance, vector)
         except Exception:
             log.exception("Automatic memory extraction could not be persisted")
-    # Memory failures must degrade gracefully; they must never take the conversation offline.
+
+    # A database outage must not disable ordinary conversation.
     try:
         has_memories = bool(candidates) or bool(list_memories(payload.session_id, 1))
         query_embedding = await create_embedding(latest_user) if has_memories else None
@@ -157,17 +160,37 @@ async def chat(payload: ChatRequest):
     except Exception:
         log.exception("Memory retrieval unavailable; continuing without long-term context")
         memories = []
+
+    response_language = resolve_language(payload.language, latest_user)
+
+    # Deterministic identity recall avoids relying on a small model to resolve "my name".
     if asks_user_name(latest_user):
         try:
-            name_memory = next((item["content"] for item in list_memories(payload.session_id, 100)
-                                if item["content"].lower().startswith("user's name is ")), None)
+            name_memory = next(
+                (item["content"] for item in list_memories(payload.session_id, 100)
+                 if item["content"].lower().startswith("user's name is ")),
+                None,
+            )
         except Exception:
             log.exception("Identity memory lookup failed")
             name_memory = None
         if name_memory:
             saved_name = name_memory[len("User's name is "):]
-            agent_route = agent_runtime.route(latest_user)
-    response_language = resolve_language(payload.language, latest_user)
+            localized = {
+                "Telugu": f"నీ పేరు {saved_name}. నువ్వే ముందు నాకు చెప్పావు!",
+                "Hindi": f"तुम्हारा नाम {saved_name} है। तुमने ही मुझे पहले बताया था!",
+            }
+            reply = localized.get(response_language, f"Your name is {saved_name}. You told me earlier.")
+            return ChatResponse(
+                reply=reply,
+                plan=SpeechPlan(emotion="happy", expression="happy"),
+                model=settings.ollama_model,
+                language=response_language,
+                agent_intent="memory",
+                agent_mode="execute",
+            )
+
+    # Execute only the local, allowlisted memory tools selected by the runtime.
     if agent_route.intent == "memory" and agent_route.tool_calls:
         tool = agent_route.tool_calls[0]
         tool_name = tool["name"]
@@ -193,7 +216,10 @@ async def chat(payload: ChatRequest):
                         tool_reply = "I couldn't find a saved memory matching that."
             else:
                 available = list_memories(payload.session_id, 20)
-                tool_reply = ("Here are the details I have saved: " + "; ".join(item["content"] for item in available[:8])) if available else "I don't have any saved memories for this profile yet."
+                tool_reply = (
+                    "Here are the details I have saved: "
+                    + "; ".join(item["content"] for item in available[:8])
+                ) if available else "I don't have any saved memories for this profile yet."
             return ChatResponse(
                 reply=tool_reply,
                 plan=SpeechPlan(emotion="happy" if tool_name == "memory.remember" else "neutral"),
@@ -203,17 +229,13 @@ async def chat(payload: ChatRequest):
                 agent_mode="execute",
             )
         except Exception:
-            log.exception("Local memory tool execution failed")
-            # Keep the chat model available even if the memory database is offline.
-            localized = {
-                "Telugu": f"నీ పేరు {saved_name}. నువ్వే ముందు నాకు చెప్పావు!",
-                "Hindi": f"तुम्हारा नाम {saved_name} है। तुमने ही मुझे पहले बताया था!",
-            }
-            reply = localized.get(response_language, f"Your name is {saved_name}. You told me earlier.")
-            return ChatResponse(reply=reply, plan=SpeechPlan(emotion="happy", expression="happy"), model=settings.ollama_model, language=response_language, agent_intent="memory", agent_mode="execute")
+            log.exception("Local memory tool execution failed; continuing with the dialogue model")
 
-    response_language = resolve_language(payload.language, latest_user)
-    memory_context = "\nRelevant semantically retrieved memories (use only when relevant):\n" + "\n".join("- [" + item.get("category", "fact") + "] " + item["content"] for item in memories) if memories else ""
+    memory_context = (
+        "\nRelevant semantically retrieved memories (use only when relevant):\n"
+        + "\n".join("- [" + item.get("category", "fact") + "] " + item["content"] for item in memories)
+        if memories else ""
+    )
     language_instruction = (
         f"Respond in {response_language}." if response_language != "Auto"
         else f"Language mode is Auto. Reply in the language of the user's latest message; the default is {settings.language}."
@@ -224,19 +246,29 @@ async def chat(payload: ChatRequest):
         + f"Response language: {language_instruction}\n"
         + memory_context
     )
-    agent_instruction = ""
     if agent_route.intent == "multi_step_task":
-        agent_instruction = "\nThe user has requested a multi-step task. Give a practical ordered plan, identify assumptions, and distinguish actions you can perform from actions requiring tools or confirmation. Do not claim to have executed work that has not been performed."
+        system += (
+            "\nThe user requested a multi-step task. Give an ordered, practical plan with "
+            "clear deliverables, dependencies and next actions. Distinguish proposed steps "
+            "from work actually completed. Never claim that a tool or external action ran "
+            "unless it really ran."
+        )
     elif agent_route.requires_confirmation:
-        agent_instruction = "\nThe request may affect an external service or user data. Do not claim to have sent, purchased, booked, deleted, or changed anything. Explain that explicit confirmation and an authorized integration are required."
-    system += agent_instruction
+        system += (
+            "\nThis request could affect an external service or user data. Do not claim to "
+            "have sent, purchased, booked, published, installed, deleted or changed anything. "
+            "Explain that an authorized integration and explicit confirmation are required."
+        )
+
     try:
         model_reply = await provider.chat(
             [{"role": "system", "content": system}, *conversation],
-            temperature=0.65, top_p=0.9, num_ctx=8192, num_predict=384,
+            temperature=0.65,
+            top_p=0.9,
+            num_ctx=8192,
+            num_predict=384,
         )
-        raw = model_reply.content
-        parsed = extract_json(raw)
+        parsed = extract_json(model_reply.content)
         reply = str(parsed.get("reply", "")).strip()
         if not reply:
             raise ValueError("Model returned an empty reply")
@@ -245,8 +277,7 @@ async def chat(payload: ChatRequest):
         except Exception:
             plan = SpeechPlan()
 
-        # Resolve explicit avatar commands deterministically: compact local
-        # models can miss an action even when their conversational reply is valid.
+        # Deterministic avatar actions are more reliable than asking the LLM to infer them.
         action = classify_avatar_action(latest_user)
         if action:
             plan.gesture = action
@@ -270,21 +301,27 @@ async def chat(payload: ChatRequest):
         elif action == "stop":
             plan.emotion = "neutral"
             plan.expression = "relaxed"
-        log.info("Chat completed (%d chars; language=%s).", len(reply), response_language)
-        return ChatResponse(reply=reply, plan=plan, model=settings.ollama_model, language=response_language, agent_intent=agent_route.intent, agent_mode=agent_route.mode, requires_confirmation=agent_route.requires_confirmation)
+
+        log.info(
+            "Chat completed (%d chars; provider=%s; model=%s; intent=%s).",
+            len(reply), provider.name, model_reply.model, agent_route.intent,
+        )
+        return ChatResponse(
+            reply=reply,
+            plan=plan,
+            model=model_reply.model,
+            language=response_language,
+            agent_intent=agent_route.intent,
+            agent_mode=agent_route.mode,
+            requires_confirmation=agent_route.requires_confirmation,
+        )
     except httpx.ConnectError as exc:
         raise HTTPException(
             status_code=503,
-            detail="Cannot reach Ollama. Start it with 'ollama serve' and verify the model is installed."
+            detail="Cannot reach Ollama. Check that the Ollama service is running and the configured model is installed.",
         ) from exc
     except httpx.HTTPStatusError as exc:
-        # Preserve Ollama's diagnostic message in server logs; the client gets
-        # a safe, concise error while local debugging retains the root cause.
-        log.error(
-            "Ollama returned HTTP %s: %s",
-            exc.response.status_code,
-            exc.response.text[:1000],
-        )
+        log.error("Ollama returned HTTP %s: %s", exc.response.status_code, exc.response.text[:1000])
         raise HTTPException(
             status_code=502,
             detail=f"Ollama returned HTTP {exc.response.status_code}. Check the backend log for details.",
