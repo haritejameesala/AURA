@@ -7,11 +7,11 @@ AURA is a browser-based 3D companion built around a calibrated VRM avatar, natur
 - **Avatar runtime:** React, Three.js, React Three Fiber and VRM.
 - **Motion:** hand-authored Motion Engine clips, breathing and idle dynamics, conversation-aware gaze, listening nods and semantic gestures.
 - **Facial behaviour:** emotion-driven VRM expressions blend smoothly over time instead of switching abruptly; blink animation remains independently layered.
-- **Local AI brain:** FastAPI backend connected to Ollama; local dialogue model `llama3:latest` with `nomic-embed-text` semantic memory embeddings.
+- **Agent core:** Llama 3 planner, persistent profile-scoped task records, ordered execution plans, observed step outcomes and restart recovery; safe local memory retrieval is the first executable tool.
 - **Conversation:** text chat, browser microphone input (Chrome SpeechRecognition where available), semantic emotion/expression/gesture plans and local chat-history persistence in browser storage.
 - **Neural voice:** optional local Kokoro streaming TTS, browser speech fallback, audio-envelope-driven mouth movement and speaking-body motion.
 - **Motion commands:** wave, nod, head shake, explain, point, celebrate, dance, jump and stop.
-- **Known limitations:** phoneme-to-viseme timing is approximate; vocal reactions use short browser-spoken phrases rather than generated non-verbal audio; non-English neural TTS depends on available system voices; memory is local to the backend session database.
+- **Known limitations:** the agent currently executes a small allowlist of local operations; web research, code execution, file edits and external services remain unavailable until their permission-scoped tools are connected. Phoneme-to-viseme timing is approximate; non-English neural TTS depends on system voices.
 
 ## Run locally (Windows PowerShell)
 
@@ -60,3 +60,8 @@ Edit `backend/.env` to select a different local Ollama model, embedding model, P
 - `backend/` — FastAPI service, Ollama adapter, companion prompt and typed speech-plan schema.
 
 See [backend setup notes](backend/README.md) for more detail.
+
+
+## Agent tasks
+
+In chat, start a persistent task with commands such as `AURA, work on my project roadmap` or `take care of researching these options`. AURA creates a task record, plans bounded steps, executes only supported local tools, stores observations and reports steps that need approval or additional integrations. Tasks are scoped to the browser profile and recover after backend restarts. See [agent task API and current limits](backend/README.md#persistent-agent-task-core).
