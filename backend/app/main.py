@@ -166,7 +166,45 @@ async def chat(payload: ChatRequest):
             name_memory = None
         if name_memory:
             saved_name = name_memory[len("User's name is "):]
-            response_language = resolve_language(payload.language, latest_user)
+            agent_route = agent_runtime.route(latest_user)
+    response_language = resolve_language(payload.language, latest_user)
+    if agent_route.intent == "memory" and agent_route.tool_calls:
+        tool = agent_route.tool_calls[0]
+        tool_name = tool["name"]
+        arguments = tool["arguments"]
+        try:
+            if tool_name == "memory.remember":
+                saved_content = arguments["content"]
+                vector = await create_embedding(saved_content)
+                saved = add_memory(payload.session_id, saved_content, "fact", 0.82, vector)
+                tool_reply = "I'll remember that: " + saved["content"]
+            elif tool_name == "memory.forget":
+                query = arguments["query"].strip().lower()
+                if query in {"everything", "all", "what you remember", "my memories"}:
+                    deleted_count = clear_memories(payload.session_id)
+                    tool_reply = f"I cleared {deleted_count} saved memories."
+                else:
+                    available = list_memories(payload.session_id, 100)
+                    match = next((item for item in available if query in item["content"].lower()), None)
+                    if match:
+                        delete_memory(payload.session_id, match["id"])
+                        tool_reply = "I've forgotten that saved detail."
+                    else:
+                        tool_reply = "I couldn't find a saved memory matching that."
+            else:
+                available = list_memories(payload.session_id, 20)
+                tool_reply = ("Here are the details I have saved: " + "; ".join(item["content"] for item in available[:8])) if available else "I don't have any saved memories for this profile yet."
+            return ChatResponse(
+                reply=tool_reply,
+                plan=SpeechPlan(emotion="happy" if tool_name == "memory.remember" else "neutral"),
+                model=settings.ollama_model,
+                language=response_language,
+                agent_intent="memory",
+                agent_mode="execute",
+            )
+        except Exception:
+            log.exception("Local memory tool execution failed")
+            # Keep the chat model available even if the memory database is offline.
             localized = {
                 "Telugu": f"నీ పేరు {saved_name}. నువ్వే ముందు నాకు చెప్పావు!",
                 "Hindi": f"तुम्हारा नाम {saved_name} है। तुमने ही मुझे पहले बताया था!",
@@ -186,7 +224,6 @@ async def chat(payload: ChatRequest):
         + f"Response language: {language_instruction}\n"
         + memory_context
     )
-    agent_route = agent_runtime.route(latest_user)
     agent_instruction = ""
     if agent_route.intent == "multi_step_task":
         agent_instruction = "\nThe user has requested a multi-step task. Give a practical ordered plan, identify assumptions, and distinguish actions you can perform from actions requiring tools or confirmation. Do not claim to have executed work that has not been performed."
