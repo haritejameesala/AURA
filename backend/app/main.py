@@ -173,7 +173,19 @@ For steps needing unavailable external capabilities, set requires_approval=true.
 Never claim web research, file edits, code execution, messages or purchases occurred."""
     try:
         planned = await provider.chat([{"role": "system", "content": planning_prompt}, {"role": "user", "content": task["goal"]}], temperature=0.2, top_p=0.85, num_ctx=8192, num_predict=700)
-        parsed = extract_json(planned.content)
+        try:
+            parsed = extract_json(planned.content)
+        except (ValueError, json.JSONDecodeError) as parse_error:
+            log.warning("Planner returned malformed JSON; preserving the task for review: %s", str(parse_error)[:180])
+            parsed = {
+                "steps": [{
+                    "title": "Review and break down the requested task",
+                    "description": "The local model returned an invalid plan. No task actions were executed.",
+                    "tool": "none",
+                    "requires_approval": True,
+                }],
+                "completion_criteria": [],
+            }
         raw_steps = parsed.get("steps", [])
         if not isinstance(raw_steps, list) or not raw_steps:
             raise ValueError("Planner returned no steps")
@@ -207,7 +219,14 @@ Never claim web research, file edits, code execution, messages or purchases occu
         failed = any(step["status"] == "failed" for step in steps)
         final_status = "waiting_approval" if blocked else ("failed" if failed else "completed")
         summary = await provider.chat([{"role": "system", "content": "Summarize truthfully. Separate completed steps from blocked steps. Return JSON with a reply string. Never claim unperformed actions."}, {"role": "user", "content": json.dumps({"goal": task["goal"], "steps": steps, "observations": observations, "criteria": parsed.get("completion_criteria", [])}, ensure_ascii=False)}], temperature=0.2, top_p=0.85, num_ctx=8192, num_predict=300)
-        result = str(extract_json(summary.content).get("reply", "")).strip() or "Plan prepared. Review the step statuses."
+        try:
+            result = str(extract_json(summary.content).get("reply", "")).strip()
+        except (ValueError, json.JSONDecodeError):
+            result = (
+                "I prepared the task status. "
+                + "; ".join(step["title"] + ": " + step["status"] for step in steps)
+            )
+        result = result or "Plan prepared. Review the step statuses."
         task = update_task(session_id, task_id, status=final_status, plan=steps, result=result)
         return {"task": task, "message": result, "model": planned.model}
     except httpx.ConnectError as exc:
