@@ -147,14 +147,17 @@ async def chat(payload: ChatRequest):
     conversation = [{"role": item.role, "content": item.content} for item in recent]
     latest_user = next((item.content for item in reversed(recent) if item.role == "user"), "")
     # Automatically retain explicit identity, preference, study, project and goal facts.
-    for content, category, importance in extract_memory_candidates(latest_user):
+    candidates = extract_memory_candidates(latest_user)
+    for content, category, importance in candidates:
         vector = await create_embedding(content)
         try:
             add_memory(payload.session_id, content, category, importance, vector)
         except Exception:
             log.exception("Automatic memory extraction could not be persisted")
-    query_embedding = await create_embedding(latest_user)
-    memories = search_memories(payload.session_id, query_embedding, limit=8)
+    # Avoid an embedding round-trip for users who have not accumulated memories yet.
+    has_memories = bool(candidates) or bool(list_memories(payload.session_id, 1))
+    query_embedding = await create_embedding(latest_user) if has_memories else None
+    memories = search_memories(payload.session_id, query_embedding, limit=8) if has_memories else []
     if asks_user_name(latest_user):
         name_memory = next((item["content"] for item in list_memories(payload.session_id, 100)
                             if item["content"].lower().startswith("user's name is ")), None)
