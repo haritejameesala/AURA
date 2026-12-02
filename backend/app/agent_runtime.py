@@ -89,7 +89,7 @@ class AgentRuntime:
                 requires_confirmation=True,
                 explanation="This request could affect an external service or user data. No external action is available or will be taken without explicit confirmation and an authorized tool.",
             )
-        if re.search(r"^(?:please\s+)?(?:plan|organize|build|create|implement|research|compare|design)\\b|^(?:help me|let.s)\s+(?:to\s+)?(?:plan|organize|build|create|implement|research|compare|design)\\b", value, re.IGNORECASE):
+        if re.search(r"^(?:please\s+)?(?:plan|organize|build|create|implement|research|compare|design)\b|^(?:help me|let.s)\s+(?:to\s+)?(?:plan|organize|build|create|implement|research|compare|design)\b", value, re.IGNORECASE):
             return AgentRoute(
                 intent="multi_step_task",
                 mode="plan",
